@@ -2,6 +2,7 @@ import { ChevronRight, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, logout, useAuth, type Me } from '../lib/api';
 import { ROLE_LABEL } from '../lib/format';
+import { useLive } from '../lib/live';
 import { MOBILE_TABS, NAV_GROUPS } from '../lib/nav';
 import { Avatar } from './Profile';
 
@@ -13,6 +14,7 @@ export default function More() {
     api<Me>('GET', '/v1/me').then(setMe).catch(() => {});
   }, []);
   const name = me?.name ?? session.email;
+  const pending = useLive((s) => s.pendingApprovals);
 
   return (
     <div className="px-4 py-6 space-y-5 max-w-[560px] mx-auto">
@@ -40,6 +42,9 @@ export default function More() {
                   <a href={`#/${key}`} className="flex items-center gap-3 px-4 h-12">
                     <Icon className="size-5 text-ink-2" strokeWidth={1.8} />
                     <span className="flex-1">{label}</span>
+                    {key === 'aprobaciones' && pending > 0 && (
+                      <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-err text-white text-[12px] font-semibold leading-5 text-center">{pending}</span>
+                    )}
                     <ChevronRight className="size-4 text-ink-3" />
                   </a>
                 </li>

@@ -16,6 +16,8 @@
     "@fastify/rate-limit": "^10.2.0",
     "@fastify/websocket": "^11.3.7",
     "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
     "@nodaria/connect-shared": "workspace:*",
     "fastify": "^5.12.8",
     "jose": "^6.2.18",

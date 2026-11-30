@@ -4,7 +4,8 @@ import { CreateInstanceBody, roleAtLeast, toExecutionView, type ViewGraph } from
 import { authenticate, requireRole } from '../auth.js';
 import { withWorkspace } from '../db.js';
 import type { Deps } from '../deps.js';
-import { BlockedError, type InstanceRow, type N8nOp } from '../n8n/access.js';
+import { BlockedError, type InstanceRow } from '../n8n/access.js';
+import type { ActionOp } from '../ops/actions.js';
 import { N8nError } from '../n8n/client.js';
 
 const InstParam = z.object({ id: z.string().uuid() });
@@ -14,7 +15,7 @@ const ExecParam = z.object({ instanceId: z.string().uuid(), executionId: z.strin
 const slug = (s: string) =>
   s.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) || 'CLIENTE';
 
-export default async function n8nRoutes(app: FastifyInstance, { db, shield, verifier, n8nAccess, n8nSync }: Deps) {
+export default async function n8nRoutes(app: FastifyInstance, { db, shield, verifier, n8nAccess, n8nSync, actions }: Deps) {
   const auth = authenticate(verifier);
 
   const getInstance = (ws: string, id: string) =>
@@ -184,30 +185,24 @@ export default async function n8nRoutes(app: FastifyInstance, { db, shield, veri
 
   // ---------- acciones (escritura: pasan por políticas y quedan auditadas) ----------
   const action =
-    (op: N8nOp, kind: 'workflow' | 'execution') =>
+    (op: ActionOp, kind: 'workflow' | 'execution') =>
     async (req: FastifyRequest, reply: FastifyReply) => {
       const p =
         kind === 'workflow'
           ? (({ instanceId, workflowId }) => ({ instanceId, target: workflowId }))(WfParam.parse(req.params))
           : (({ instanceId, executionId }) => ({ instanceId, target: executionId }))(ExecParam.parse(req.params));
-      const inst = await getInstance(req.user.workspaceId, p.instanceId);
-      if (!inst) return reply.code(404).send({ error: 'No existe' });
+      const { reason } = z.object({ reason: z.string().max(300).optional() }).parse(req.body ?? {});
       try {
         // Un administrador que pulsa el botón en el panel ES la aprobación humana.
-        const approvedBy = roleAtLeast(req.user.role, 'admin') ? req.user.email : null;
-        const out = await n8nAccess.with(inst, op, { [kind]: p.target }, { actor: req.user.id, approvedBy }, (c): Promise<unknown> =>
-          op === 'workflow.activate'
-            ? c.activate(p.target)
-            : op === 'workflow.deactivate'
-              ? c.deactivate(p.target)
-              : op === 'execution.retry'
-                ? c.retry(p.target)
-                : c.stop(p.target),
+        const out = await actions.request(
+          req.user.workspaceId,
+          { op, instanceId: p.instanceId, target: p.target, reason },
+          { userId: req.user.id, label: req.user.email, via: 'panel', selfApprove: roleAtLeast(req.user.role, 'admin') ? req.user.email : null },
         );
-        void n8nSync.syncInstance({ ...inst, last_sync_at: new Date() }, { forceWorkflows: kind === 'workflow' });
-        // Nunca se reenvía la respuesta de n8n tal cual: puede incluir datos de la ejecución.
-        const r = (out ?? {}) as { id?: string | number; active?: boolean; status?: string };
-        return { ok: true, result: { id: r.id === undefined ? null : String(r.id), active: r.active ?? null, status: r.status ?? null } };
+        if (out.status === 'pending') {
+          return reply.code(202).send({ ok: true, pending: true, approvalId: out.approvalId, message: 'Se ha pedido la aprobación de un administrador' });
+        }
+        return { ok: true, result: out.result };
       } catch (err) {
         return fail(reply, err);
       }

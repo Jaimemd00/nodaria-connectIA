@@ -1,4 +1,4 @@
-import { BellOff, BellRing, KeyRound, LogOut, Moon, ShieldCheck, Smartphone, Sun, Trash2 } from 'lucide-react';
+import { Bot, Copy, BellOff, BellRing, KeyRound, LogOut, Moon, ShieldCheck, Smartphone, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { renderSVG } from 'uqr';
 import { Notice, PageHeader } from '../components/ui';
@@ -149,6 +149,8 @@ export default function Profile() {
         </Section>
 
         <Devices />
+
+        <AgentAccess />
 
         <Section title="Apariencia">
           <button className="btn btn-line" onClick={toggleTheme}>
@@ -354,6 +356,121 @@ function Devices() {
           </li>
         ))}
       </ul>
+    </Section>
+  );
+}
+
+interface ApiToken {
+  id: string;
+  name: string;
+  hint: string;
+  can_act: boolean;
+  last_used_at: string | null;
+  expires_at: string | null;
+}
+
+/** Tokens para conectar Claude (u otro agente) a Connect IA por MCP. */
+function AgentAccess() {
+  const [list, setList] = useState<ApiToken[]>([]);
+  const [created, setCreated] = useState<{ token: string; mcpUrl: string } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const load = () => api<{ tokens: ApiToken[] }>('GET', '/v1/me/tokens').then((r) => setList(r.tokens));
+  useEffect(() => {
+    load().catch(() => {});
+  }, []);
+
+  async function create(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = form(e);
+    const r = await api<{ token: string; mcpUrl: string }>('POST', '/v1/me/tokens', { name: f.name, can_act: f.can_act === 'on', days: Number(f.days) });
+    setCreated(r);
+    setAdding(false);
+    load();
+  }
+
+  const claudeCode = created ? `claude mcp add --transport http connect-ia ${created.mcpUrl} --header "Authorization: Bearer ${created.token}"` : '';
+
+  return (
+    <Section
+      title="Acceso para agentes (MCP)"
+      description="Conecta Claude u otro agente de IA a Connect IA: podrá consultar el estado de todos tus clientes y pedir acciones, que siempre aprueba una persona."
+    >
+      {created && (
+        <div className="mb-4 rounded-md border border-cobalt/50 bg-sunken p-4 space-y-2">
+          <p className="font-medium">Copia el token ahora: no se volverá a mostrar</p>
+          <div className="flex gap-2">
+            <code className="code flex-1 break-all rounded bg-surface border border-line px-2 py-1.5">{created.token}</code>
+            <button className="btn btn-line" aria-label="Copiar token" onClick={() => navigator.clipboard?.writeText(created.token)}>
+              <Copy className="size-4" />
+            </button>
+          </div>
+          <p className="text-[14px] text-ink-2">Con Claude Code:</p>
+          <pre className="code whitespace-pre-wrap break-all rounded bg-surface border border-line p-2">{claudeCode}</pre>
+          <p className="text-[13px] text-ink-3">
+            Cualquier otro cliente MCP: URL {created.mcpUrl} y la cabecera Authorization: Bearer más el token.
+          </p>
+          <div className="text-right">
+            <button className="btn btn-ghost" onClick={() => setCreated(null)}>Hecho</button>
+          </div>
+        </div>
+      )}
+      {list.length > 0 && (
+        <ul className="divide-y divide-line mb-3">
+          {list.map((t) => (
+            <li key={t.id} className="flex items-center gap-3 py-2.5">
+              <Bot className="size-5 text-ink-3" />
+              <div className="flex-1 min-w-0">
+                <div className="truncate">
+                  {t.name} <span className="code text-ink-3">…{t.hint}</span>
+                </div>
+                <div className="text-[13px] text-ink-3">
+                  {t.can_act ? 'Consulta y pide acciones' : 'Solo consulta'} · usado {ago(t.last_used_at)}
+                  {t.expires_at && ` · caduca ${ago(t.expires_at)}`}
+                </div>
+              </div>
+              <button
+                className="btn btn-ghost px-2 hover:text-err"
+                aria-label={`Revocar ${t.name}`}
+                onClick={async () => {
+                  if (!confirm(`¿Revocar «${t.name}»? El agente perderá el acceso al momento.`)) return;
+                  await api('DELETE', `/v1/me/tokens/${t.id}`);
+                  load();
+                }}
+              >
+                <Trash2 className="size-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding ? (
+        <form onSubmit={create} className="grid gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+          <div>
+            <label className="label" htmlFor="t-name">Nombre</label>
+            <input className="input" id="t-name" name="name" required defaultValue="Claude" />
+          </div>
+          <div>
+            <label className="label" htmlFor="t-days">Caduca</label>
+            <select className="input" id="t-days" name="days" defaultValue="90">
+              <option value="30">30 días</option>
+              <option value="90">90 días</option>
+              <option value="365">1 año</option>
+              <option value="0">Nunca</option>
+            </select>
+          </div>
+          <label className="flex items-center gap-2 text-[14px] h-9">
+            <input type="checkbox" name="can_act" className="size-4" /> Puede pedir acciones
+          </label>
+          <div className="sm:col-span-3 flex justify-end gap-2">
+            <button type="button" className="btn btn-ghost" onClick={() => setAdding(false)}>Cancelar</button>
+            <button className="btn btn-primary">Crear token</button>
+          </div>
+        </form>
+      ) : (
+        <button className="btn btn-line" onClick={() => setAdding(true)}>
+          <Bot className="size-4" /> Crear token de acceso
+        </button>
+      )}
     </Section>
   );
 }

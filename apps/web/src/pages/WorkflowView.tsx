@@ -186,8 +186,9 @@ function View({ instanceId, workflowId }: { instanceId: string; workflowId: stri
     setBusy(true);
     setMsg(null);
     try {
-      await api('POST', path);
-      setMsg({ tone: 'ok', text: done });
+      const r = await api<{ pending?: boolean }>('POST', path);
+      // Si hace falta aprobación, la petición queda en Aprobaciones y se avisa a los administradores.
+      setMsg({ tone: 'ok', text: r.pending ? 'Pedida la aprobación de un administrador. Te avisaremos aquí cuando decida.' : done });
       await load();
     } catch (err) {
       setMsg({ tone: 'error', text: (err as ApiError).message });

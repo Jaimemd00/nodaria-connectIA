@@ -7,6 +7,7 @@ import { McpGateway } from './mcp/gateway.js';
 import { N8nAccess } from './n8n/access.js';
 import { N8nSync } from './n8n/sync.js';
 import { ShieldClient } from './shield.js';
+import { ActionService } from './ops/actions.js';
 import { AlertEngine } from './ops/alerts.js';
 import { MonitorRunner } from './ops/monitors.js';
 import { Notifier } from './ops/notifier.js';
@@ -30,8 +31,10 @@ await push.init();
 const notifier = new Notifier(db, shield, push, config.PUBLIC_URL, log);
 const alerts = new AlertEngine(db, bus, notifier, log);
 const monitors = new MonitorRunner(db, bus, log, config.ALLOW_PRIVATE_MONITORS);
+const actions = new ActionService(db, shield, n8nAccess, n8nSync, push, bus, config.PUBLIC_URL, log);
+const expireTimer = setInterval(() => void actions.expire().catch(() => {}), 60_000);
 
-const app = await buildApp({ config, db, shield, verifier, bus, gateway, n8nAccess, n8nSync, push, notifier, alerts, monitors });
+const app = await buildApp({ config, db, shield, verifier, bus, gateway, n8nAccess, n8nSync, push, notifier, alerts, monitors, actions });
 
 // Salud de servidores MCP (sin secretos: solo comprueba que el endpoint responde).
 const mcpHealth = setInterval(async () => {
@@ -60,6 +63,7 @@ const shutdown = async () => {
   n8nSync.stop();
   alerts.stop();
   monitors.stop();
+  clearInterval(expireTimer);
   await app.close();
   await db.end();
   process.exit(0);

@@ -8,6 +8,7 @@ import { startLive, useLive } from './lib/live';
 import { go, useRoute } from './lib/router';
 import Agents from './pages/Agents';
 import Alerts from './pages/Alerts';
+import Approvals from './pages/Approvals';
 import Clients from './pages/Clients';
 import Reports from './pages/Reports';
 import Monitors from './pages/Monitors';
@@ -56,6 +57,7 @@ function Shell() {
   const session = useAuth((s) => s.session)!;
   const connected = useLive((s) => s.connected);
   const openIncidents = useLive((s) => s.openIncidents);
+  const pendingApprovals = useLive((s) => s.pendingApprovals);
   const [theme, toggleTheme] = useTheme();
   const editing = section === 'workflows' && a && b;
 
@@ -86,6 +88,7 @@ function Shell() {
                     <Icon className="size-[18px]" strokeWidth={1.8} />
                     {label}
                     {key === 'avisos' && openIncidents > 0 && <Badge n={openIncidents} className="ml-auto" />}
+                    {key === 'aprobaciones' && pendingApprovals > 0 && <Badge n={pendingApprovals} className="ml-auto" />}
                   </a>
                 ))}
               </div>
@@ -125,6 +128,7 @@ function Shell() {
         {section === 'secretos' && <Secrets />}
         {section === 'seguridad' && <Security />}
         {section === 'avisos' && <Alerts />}
+        {section === 'aprobaciones' && <Approvals />}
         {section === 'clientes' && <Clients />}
         {section === 'informes' && <Reports />}
         {section === 'monitores' && <Monitors />}
@@ -158,7 +162,10 @@ function Shell() {
               aria-current={inMore ? 'page' : undefined}
               className={`flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] ${inMore ? 'text-cobalt' : 'text-ink-3'}`}
             >
-              <Menu className="size-5" strokeWidth={1.8} />
+              <span className="relative">
+                <Menu className="size-5" strokeWidth={1.8} />
+                {pendingApprovals > 0 && <Badge n={pendingApprovals} className="absolute -top-1.5 -right-2.5" />}
+              </span>
               Más
             </button>
           );

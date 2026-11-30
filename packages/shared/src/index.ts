@@ -59,6 +59,7 @@ export type LiveEvent =
   | { type: 'server.health'; serverId: string; status: 'online' | 'offline' | 'unknown'; latencyMs?: number; at: string }
   | { type: 'monitor.updated'; monitorId: string; client: string; status: string; latencyMs: number | null; changed: boolean; error: string | null; at: string }
   | { type: 'signal.received'; sourceId: string; client: string; event: string; value: number | null; at: string }
+  | { type: 'approval.updated'; approvalId: string; status: 'pending' | 'approved' | 'denied' | 'expired' | 'failed'; summary: string; at: string }
   | { type: 'incident.updated'; incidentId: string; status: 'open' | 'acknowledged' | 'resolved'; severity: string; title: string; client: string | null; at: string };
 
 // ---------- servidores MCP ----------

@@ -6,6 +6,7 @@ import type { McpGateway } from './mcp/gateway.js';
 import type { N8nAccess } from './n8n/access.js';
 import type { N8nSync } from './n8n/sync.js';
 import type { ShieldClient } from './shield.js';
+import type { ActionService } from './ops/actions.js';
 import type { AlertEngine } from './ops/alerts.js';
 import type { MonitorRunner } from './ops/monitors.js';
 import type { Notifier } from './ops/notifier.js';
@@ -24,4 +25,5 @@ export interface Deps {
   notifier: Notifier;
   alerts: AlertEngine;
   monitors: MonitorRunner;
+  actions: ActionService;
 }

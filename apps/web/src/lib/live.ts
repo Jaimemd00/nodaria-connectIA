@@ -9,14 +9,19 @@ interface LiveState {
   connected: boolean;
   /** Incidencias sin resolver (para el globo de «Avisos»). */
   openIncidents: number;
+  /** Peticiones de aprobación pendientes. */
+  pendingApprovals: number;
   serverHealth: Record<string, { status: string; latencyMs?: number }>;
 }
 
-export const useLive = create<LiveState>(() => ({ connected: false, openIncidents: 0, serverHealth: {} }));
+export const useLive = create<LiveState>(() => ({ connected: false, openIncidents: 0, pendingApprovals: 0, serverHealth: {} }));
 
 export function refreshIncidentCount() {
   api<{ open: number }>('GET', '/v1/incidents?limit=1')
     .then((r) => useLive.setState({ openIncidents: r.open }))
+    .catch(() => {});
+  api<{ approvals: unknown[] }>('GET', '/v1/approvals')
+    .then((r) => useLive.setState({ pendingApprovals: r.approvals.length }))
     .catch(() => {});
 }
 
@@ -46,7 +51,7 @@ function connect() {
       refreshIncidentCount();
       return;
     }
-    if (e.type === 'incident.updated') refreshIncidentCount();
+    if (e.type === 'incident.updated' || e.type === 'approval.updated') refreshIncidentCount();
     if (e.type === 'server.health') {
       useLive.setState((s) => ({ serverHealth: { ...s.serverHealth, [e.serverId]: { status: e.status, latencyMs: e.latencyMs } } }));
     }
