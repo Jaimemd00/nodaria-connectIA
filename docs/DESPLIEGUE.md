@@ -89,11 +89,41 @@ Solo deberían estar abiertos 22, 80 y 443. Docker no publica nada más porque e
 
 ```bash
 cd /srv/nodaria-connect
-git pull && docker compose up -d --build                    # actualizar
-docker compose logs -f api                                  # ver qué pasa
-docker compose exec postgres pg_dump -U connect connect > /root/connect-$(date +%F).sql   # copia manual
+git pull && docker compose up -d --build      # actualizar (las migraciones se aplican solas)
+docker compose logs -f api                    # ver qué pasa
 ```
 
-Las copias diarias del droplet ya incluyen los volúmenes de Docker (Postgres y Shield).
+### Copias de seguridad
 
-Cuando Connect IA crezca (varios clientes reales o uso como producto), se mueve a su propio droplet copiando esos dos volúmenes, `.env` y `secrets/`.
+`scripts/backup.sh` guarda en `/var/backups/nodaria-connect` un `.tar.gz` con la base de datos, el almacén de Shield y su clave de firma. Conserva las 14 últimas. Prográmalo cada noche:
+
+```bash
+crontab -e
+15 3 * * * cd /srv/nodaria-connect && ./scripts/backup.sh >> /var/log/connect-backup.log 2>&1
+```
+
+La copia **no** incluye la clave maestra: sin ella los secretos de la copia no se pueden descifrar, así que una copia robada sola no sirve de nada. Guarda la clave en tu gestor de contraseñas y, si quieres, sube las copias fuera del droplet (DigitalOcean Spaces, otro servidor).
+
+Para restaurar: `./scripts/restore.sh /var/backups/nodaria-connect/connect-AAAAMMDD-HHMMSS.tar.gz` (pide confirmación).
+
+### Rotar la clave maestra
+
+Hazlo si sospechas que la clave se ha filtrado, o una vez al año. Los secretos no se tocan: solo se vuelven a envolver las claves de datos.
+
+```bash
+./scripts/backup.sh                                   # por si acaso
+openssl rand -base64 32 > secrets/shield_master_key.nueva
+chown 10001 secrets/shield_master_key.nueva && chmod 600 secrets/shield_master_key.nueva
+docker compose stop api shield
+docker compose run --rm -v ./secrets/shield_master_key.nueva:/run/secrets/nueva:ro shield python -m shield.rotate_kek /run/secrets/nueva
+mv secrets/shield_master_key.nueva secrets/shield_master_key
+docker compose up -d
+```
+
+Guarda la clave nueva en el gestor y borra la antigua.
+
+### Cuenta propietaria
+
+Activa la verificación en dos pasos en **Tu perfil** nada más entrar y guarda los códigos de recuperación. Si pierdes el móvil, entra con uno de ellos.
+
+Cuando Connect IA crezca (varios clientes reales o uso como producto), se mueve a su propio droplet copiando una copia de seguridad, `.env` y `secrets/`.

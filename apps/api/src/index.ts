@@ -15,7 +15,7 @@ await migrate(db);
 const shield = new ShieldClient(config.SHIELD_URL, config.SHIELD_SERVICE_TOKEN);
 const bus = new EventBus();
 const gateway = new McpGateway(db, shield);
-const verifier = new SessionVerifier(config.SHIELD_URL);
+const verifier = new SessionVerifier(config.SHIELD_URL, db);
 const n8nAccess = new N8nAccess(db, shield);
 // El logger real se asigna tras crear la app; hasta entonces, consola.
 const n8nSync = new N8nSync(db, n8nAccess, bus, console as unknown as import("fastify").FastifyBaseLogger, config.N8N_SYNC_INTERVAL_MS, config.N8N_WORKFLOWS_SYNC_MS);

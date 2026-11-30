@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Logo } from '../components/Logo';
 import { Notice } from '../components/ui';
-import { api, useAuth, type Session } from '../lib/api';
+import { api, useAuth, type ApiError, type Session } from '../lib/api';
 
 interface AuthResponse {
   token: string;
@@ -14,6 +14,7 @@ export default function Login() {
   const [needsToken, setNeedsToken] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [mfa, setMfa] = useState(false);
 
   useEffect(() => {
     api<{ bootstrapped: boolean; setupTokenRequired?: boolean }>('GET', '/v1/auth/status')
@@ -33,9 +34,10 @@ export default function Login() {
       const r =
         mode === 'bootstrap'
           ? await api<AuthResponse>('POST', '/v1/auth/bootstrap', { workspace: f.workspace, name: f.name, email: f.email, password: f.password, setupToken: f.setupToken })
-          : await api<AuthResponse>('POST', '/v1/auth/login', { email: f.email, password: f.password });
+          : await api<AuthResponse>('POST', '/v1/auth/login', { email: f.email, password: f.password, code: f.code || undefined });
       useAuth.getState().setSession({ token: r.token, workspace: r.workspace, role: r.role, email: f.email.toLowerCase() });
     } catch (err) {
+      if ((err as ApiError).data?.mfaRequired) setMfa(true);
       setError((err as Error).message);
     } finally {
       setBusy(false);
@@ -99,6 +101,13 @@ export default function Login() {
             />
             {mode === 'bootstrap' && <p className="mt-1 text-[12px] text-ink-3">Mínimo 10 caracteres.</p>}
           </div>
+          {mfa && mode === 'login' && (
+            <div>
+              <label className="label" htmlFor="code">Código de verificación</label>
+              <input className="input code" id="code" name="code" inputMode="numeric" autoComplete="one-time-code" autoFocus required />
+              <p className="mt-1 text-[12px] text-ink-3">El de tu app de verificación, o uno de tus códigos de recuperación.</p>
+            </div>
+          )}
           <button className="btn btn-primary w-full h-10" disabled={busy || mode === 'loading'}>
             {mode === 'bootstrap' ? 'Crear espacio y entrar' : 'Entrar'}
           </button>

@@ -21,6 +21,7 @@ from .policy import PolicyRequest, evaluate, validate_rules
 from .signing import Signer
 from .store import Store
 from .tokens import TokenError, TokenService
+from .totp import SYSTEM_WS, TotpVerifier, new_secret, otpauth_uri
 from .vault import Vault, VaultError
 
 # ---------- modelos de entrada ----------
@@ -96,6 +97,18 @@ class TokenVerifyIn(BaseModel):
     token: str
 
 
+class TotpEnrollIn(BaseModel):
+    user_id: str = Field(min_length=1, max_length=64)
+    account: str = Field(min_length=1, max_length=200)
+    issuer: str = Field(default="Nodaria Connect IA", max_length=80)
+
+
+class TotpVerifyIn(BaseModel):
+    user_id: str = Field(min_length=1, max_length=64)
+    ciphertext: str = Field(min_length=10, max_length=1000)
+    code: str = Field(min_length=6, max_length=8)
+
+
 # ---------- aplicación ----------
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
@@ -104,6 +117,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     vault = Vault(store, settings.master_key)
     tokens = TokenService(signer, store, settings.issuer, settings.session_ttl, settings.permit_ttl)
     audit = AuditLog(store, signer)
+    totp = TotpVerifier(store)
 
     app = FastAPI(title="Connect Shield", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store
@@ -152,6 +166,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def passwords_verify(body: PasswordVerifyIn) -> dict:
         ok, rehash = verify_password(body.password, body.hash)
         return {"valid": ok, "needs_rehash": rehash}
+
+    # ----- segundo factor (TOTP) -----
+    def _totp_name(user_id: str) -> str:
+        return f"totp.{user_id}"
+
+    @app.post("/v1/totp/enroll", dependencies=guarded)
+    def totp_enroll(body: TotpEnrollIn) -> dict:
+        """Crea un secreto nuevo. Se devuelve en claro UNA vez (para el QR) junto a su versión cifrada."""
+        secret = new_secret()
+        ct = vault.encrypt(SYSTEM_WS, _totp_name(body.user_id), secret)
+        return {"secret": secret, "uri": otpauth_uri(secret, body.account, body.issuer), "ciphertext": ct}
+
+    @app.post("/v1/totp/verify", dependencies=guarded)
+    def totp_verify(body: TotpVerifyIn) -> dict:
+        try:
+            secret = vault.decrypt(SYSTEM_WS, _totp_name(body.user_id), body.ciphertext)
+        except VaultError:
+            return {"valid": False}
+        return {"valid": totp.verify(body.user_id, secret, body.code)}
 
     # ----- sesiones -----
     @app.post("/v1/sessions/issue", dependencies=guarded)

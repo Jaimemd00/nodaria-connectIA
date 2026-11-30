@@ -9,3 +9,4 @@ services/shield/data/
 .DS_Store
 coverage/
 secrets/
+*.egg-info/

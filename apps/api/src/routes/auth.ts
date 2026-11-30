@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticate } from '../auth.js';
 import type { Deps } from '../deps.js';
+import { checkSecondFactor } from './account.js';
 
 const Bootstrap = z.object({
   workspace: z.string().min(2).max(80).default('Nodaria Tech'),
@@ -15,6 +16,7 @@ const Login = z.object({
   email: z.email().transform((e) => e.toLowerCase()),
   password: z.string().min(1).max(256),
   workspaceId: z.string().uuid().optional(),
+  code: z.string().trim().max(12).optional(),
 });
 
 const slugify = (s: string) =>
@@ -26,7 +28,8 @@ const sameSecret = (a: string, b: string) => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
-export default async function authRoutes(app: FastifyInstance, { db, shield, verifier, config }: Deps) {
+export default async function authRoutes(app: FastifyInstance, deps: Deps) {
+  const { db, shield, verifier, config } = deps;
   let dummyHash: Promise<string> | undefined;
 
   app.get('/v1/auth/status', async () => {
@@ -70,8 +73,8 @@ export default async function authRoutes(app: FastifyInstance, { db, shield, ver
 
   app.post('/v1/auth/login', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const body = Login.parse(req.body);
-    const { rows } = await db.query<{ id: string; password_hash: string; name: string }>(
-      'SELECT id, password_hash, name FROM users WHERE email = $1',
+    const { rows } = await db.query<{ id: string; password_hash: string; name: string; totp_ciphertext: string | null }>(
+      'SELECT id, password_hash, name, totp_ciphertext FROM users WHERE email = $1',
       [body.email],
     );
     const user = rows[0];
@@ -79,6 +82,12 @@ export default async function authRoutes(app: FastifyInstance, { db, shield, ver
     dummyHash ??= shield.hashPassword(randomBytes(24).toString('hex')).then((r) => r.hash);
     const check = await shield.verifyPassword(body.password, user?.password_hash ?? (await dummyHash));
     if (!user || !check.valid) return reply.code(401).send({ error: 'Email o contraseña incorrectos' });
+    if (user.totp_ciphertext) {
+      if (!body.code) return reply.code(401).send({ error: 'Introduce el código de tu app de verificación', mfaRequired: true });
+      if (!(await checkSecondFactor(deps, user.id, user.totp_ciphertext, body.code))) {
+        return reply.code(401).send({ error: 'El código de verificación no es correcto', mfaRequired: true });
+      }
+    }
 
     const ms = await db.query<{ workspace_id: string; role: string; name: string }>(
       `SELECT m.workspace_id, m.role, w.name FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
@@ -109,13 +118,5 @@ export default async function authRoutes(app: FastifyInstance, { db, shield, ver
     );
     if (!rows[0]) return reply.code(403).send({ error: 'Ya no tienes acceso a este workspace' });
     return shield.issueSession(req.user.id, req.user.workspaceId, rows[0].role, req.user.email);
-  });
-
-  app.get('/v1/me', { preHandler: authenticate(verifier) }, async (req) => {
-    const { rows } = await db.query<{ name: string; email: string; workspace: string }>(
-      `SELECT u.name, u.email, w.name AS workspace FROM users u, workspaces w WHERE u.id = $1 AND w.id = $2`,
-      [req.user.id, req.user.workspaceId],
-    );
-    return { id: req.user.id, role: req.user.role, workspaceId: req.user.workspaceId, ...rows[0] };
   });
 }

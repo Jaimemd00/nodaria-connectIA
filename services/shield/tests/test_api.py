@@ -89,3 +89,43 @@ def test_quiet_reads_are_not_audited_but_writes_are(client: TestClient):
     client.post("/v1/permits/request", json={**base, "tool": "n8n:deactivate", "risk": "write"})
     actions = [e["action"] for e in client.get("/v1/audit", params={"workspace_id": ws}).json()["events"]]
     assert actions == ["permit.ask"]
+
+
+def test_totp_enroll_verify_and_replay(client: TestClient):
+    import time
+
+    from shield.totp import code_at
+
+    r = client.post("/v1/totp/enroll", json={"user_id": "u1", "account": "jaime@nodaria"}).json()
+    assert r["uri"].startswith("otpauth://totp/") and r["ciphertext"].startswith("v1.")
+    code = code_at(r["secret"], int(time.time() // 30))
+    ok = client.post("/v1/totp/verify", json={"user_id": "u1", "ciphertext": r["ciphertext"], "code": code}).json()
+    assert ok["valid"] is True
+    # el mismo código no vale dos veces
+    again = client.post("/v1/totp/verify", json={"user_id": "u1", "ciphertext": r["ciphertext"], "code": code}).json()
+    assert again["valid"] is False
+    # el texto cifrado de un usuario no sirve para otro
+    other = client.post("/v1/totp/verify", json={"user_id": "u2", "ciphertext": r["ciphertext"], "code": code}).json()
+    assert other["valid"] is False
+    bad = client.post("/v1/totp/verify", json={"user_id": "u1", "ciphertext": r["ciphertext"], "code": "000000"}).json()
+    assert bad["valid"] is False
+
+
+def test_rotate_master_key(settings, client: TestClient):
+    import os
+
+    from shield.main import create_app
+    from shield.rotate_kek import rotate
+    from shield.store import Store
+
+    ct = client.post("/v1/secrets/encrypt", json={"workspace_id": "ws-r", "name": "K", "plaintext": "hola"}).json()["ciphertext"]
+    new_key = os.urandom(32)
+    assert rotate(Store(settings.data_dir / "shield.db"), settings.master_key, new_key) >= 1
+    rotated = TestClient(create_app(settings.__class__(**{**settings.__dict__, "master_key": new_key})),
+                         headers={"X-Service-Token": "t" * 40})
+    # el secreto antiguo se sigue pudiendo usar con la clave nueva
+    r = rotated.post("/v1/permits/request", json={"workspace_id": "ws-r", "actor": "u", "server_id": "s", "tool": "t",
+                                                  "risk": "read", "secret_names": ["K"]}).json()
+    out = rotated.post("/v1/permits/redeem", json={"permit": r["permit"], "server_id": "s", "tool": "t",
+                                                   "secrets": [{"name": "K", "ciphertext": ct}]}).json()
+    assert out["secrets"]["K"] == "hola"

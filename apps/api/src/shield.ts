@@ -57,6 +57,10 @@ export class ShieldClient {
     this.call<{ valid: boolean; needs_rehash: boolean }>('POST', '/v1/passwords/verify', { password, hash });
   issueSession = (sub: string, workspace_id: string, role: string, email: string) =>
     this.call<{ token: string; expires_in: number }>('POST', '/v1/sessions/issue', { sub, workspace_id, role, email });
+  totpEnroll = (user_id: string, account: string) =>
+    this.call<{ secret: string; uri: string; ciphertext: string }>('POST', '/v1/totp/enroll', { user_id, account });
+  totpVerify = (user_id: string, ciphertext: string, code: string) =>
+    this.call<{ valid: boolean }>('POST', '/v1/totp/verify', { user_id, ciphertext, code });
   requestPermit = (req: PermitRequest) =>
     this.call<{ decision: Decision; reason: string; permit?: string; expires_at?: number }>('POST', '/v1/permits/request', req);
   redeemPermit = (permit: string, server_id: string, tool: string, args: Record<string, unknown>, secrets: { name: string; ciphertext: string }[]) =>

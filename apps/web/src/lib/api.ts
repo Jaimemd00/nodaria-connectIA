@@ -189,3 +189,45 @@ export interface AuditEvent {
   data: Record<string, unknown>;
   hash: string;
 }
+
+/** Cierra la sesión en el servidor (deja de valer al instante) y en este dispositivo. */
+export async function logout(): Promise<void> {
+  try {
+    await api('POST', '/v1/auth/logout');
+  } catch {
+    /* aunque falle la red, la sesión local se borra igualmente */
+  }
+  useAuth.getState().setSession(null);
+  location.hash = '/panel';
+}
+
+export interface Me {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  job_title: string | null;
+  role: Session['role'];
+  created_at: string;
+  last_login_at: string | null;
+  totp_enabled_at: string | null;
+  recovery_left: number;
+  workspace: string;
+  mfa: boolean;
+}
+export interface WorkspaceInfo {
+  id: string;
+  name: string;
+  slug: string;
+  plan: string;
+  legal_name: string | null;
+  tax_id: string | null;
+  website: string | null;
+  contact_email: string | null;
+  phone: string | null;
+  address: string | null;
+  hourly_rate: number;
+  currency: string;
+  created_at: string;
+  stats: { members: number; instances: number; clients: number; workflows: number };
+}
