@@ -37,3 +37,6 @@ else
   echo "IMPORTANTE: guarda una copia fuera del servidor (gestor de contraseñas). Sin ella no se pueden descifrar las claves de los n8n."
 fi
 chmod 600 .env secrets/shield_master_key
+# Shield corre sin root (uid 10001) y Docker monta el secreto con los permisos del fichero:
+# tiene que poder leerlo, pero nadie más.
+chown 10001 secrets/shield_master_key

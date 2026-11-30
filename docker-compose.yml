@@ -49,7 +49,7 @@ services:
     restart: unless-stopped
     depends_on:
       postgres: { condition: service_healthy }
-      shield: { condition: service_started }
+      shield: { condition: service_healthy }
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-connect}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-connect}
       SHIELD_URL: http://shield:4100

@@ -34,7 +34,7 @@ Si el clon falla por permisos, añade la clave SSH del servidor como *deploy key
 ./scripts/generar-env.sh
 ```
 
-Crea `.env` y `secrets/shield_master_key` con valores aleatorios y permisos 600. Al terminar imprime el **código de instalación**: apúntalo para el paso 6.
+Crea `.env` y `secrets/shield_master_key` con valores aleatorios y permisos 600 (la clave maestra pertenece al usuario 10001, el de Shield dentro del contenedor, para que pueda leerla). Al terminar imprime el **código de instalación**: apúntalo para el paso 6.
 
 Guarda una copia de la clave maestra fuera del servidor, por ejemplo en tu gestor de contraseñas:
 
