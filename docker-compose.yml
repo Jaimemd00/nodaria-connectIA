@@ -1,7 +1,8 @@
-# Nodaria Connect IA · despliegue en un droplet propio.
+# Nodaria Connect IA · despliegue con Docker Compose.
 #   cp .env.example .env   (y rellena los valores)
 #   docker compose up -d --build
-# Solo "web" publica un puerto, y solo en localhost: el Nginx del host lo expone con TLS.
+# Solo "web" publica un puerto, y solo en 127.0.0.1: el Nginx del host lo expone con TLS.
+# Los límites de memoria están pensados para compartir un droplet de 2 GB con otros servicios.
 
 name: nodaria-connect
 
@@ -9,6 +10,8 @@ services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
+    # Ajustes para poca RAM: Connect IA hace consultas pequeñas.
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=30", "-c", "work_mem=4MB", "-c", "maintenance_work_mem=32MB"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-connect}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
@@ -19,13 +22,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-connect}"]
       interval: 5s
       retries: 10
-    networks: [backend]
-
-  # Reservado para escalar a varias instancias de la API (pub/sub de eventos en vivo).
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    mem_limit: 256m
     networks: [backend]
 
   shield:
@@ -42,6 +39,7 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
     networks: [backend]
 
   api:
@@ -56,12 +54,15 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-connect}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-connect}
       SHIELD_URL: http://shield:4100
       SHIELD_SERVICE_TOKEN: ${SHIELD_SERVICE_TOKEN}
-      CORS_ORIGIN: https://connect.nodariatech.es
+      CORS_ORIGIN: ${PUBLIC_URL:-https://connect.nodariatech.es}
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
       N8N_SYNC_INTERVAL_MS: ${N8N_SYNC_INTERVAL_MS:-5000}
       N8N_WORKFLOWS_SYNC_MS: ${N8N_WORKFLOWS_SYNC_MS:-60000}
+      NODE_OPTIONS: --max-old-space-size=256
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
     networks: [backend]
 
   web:
@@ -71,10 +72,11 @@ services:
     restart: unless-stopped
     depends_on: [api]
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    mem_limit: 64m
     networks: [backend]
 
-  # Servidor MCP de demostración (quítalo en producción si no lo necesitas).
+  # Servidor MCP de demostración: solo con `docker compose --profile demo up -d`.
   demo-mcp:
     build:
       context: .
@@ -83,6 +85,7 @@ services:
     environment:
       DEMO_MCP_TOKEN: ${DEMO_MCP_TOKEN:-demo-token-123}
     profiles: [demo]
+    mem_limit: 128m
     networks: [backend]
 
 secrets:

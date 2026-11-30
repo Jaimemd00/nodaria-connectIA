@@ -11,12 +11,16 @@ interface AuthResponse {
 
 export default function Login() {
   const [mode, setMode] = useState<'loading' | 'login' | 'bootstrap'>('loading');
+  const [needsToken, setNeedsToken] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api<{ bootstrapped: boolean }>('GET', '/v1/auth/status')
-      .then((r) => setMode(r.bootstrapped ? 'login' : 'bootstrap'))
+    api<{ bootstrapped: boolean; setupTokenRequired?: boolean }>('GET', '/v1/auth/status')
+      .then((r) => {
+        setMode(r.bootstrapped ? 'login' : 'bootstrap');
+        setNeedsToken(Boolean(r.setupTokenRequired));
+      })
       .catch(() => setError('No se puede contactar con la API. Comprueba que está arrancada.'));
   }, []);
 
@@ -28,7 +32,7 @@ export default function Login() {
     try {
       const r =
         mode === 'bootstrap'
-          ? await api<AuthResponse>('POST', '/v1/auth/bootstrap', { workspace: f.workspace, name: f.name, email: f.email, password: f.password })
+          ? await api<AuthResponse>('POST', '/v1/auth/bootstrap', { workspace: f.workspace, name: f.name, email: f.email, password: f.password, setupToken: f.setupToken })
           : await api<AuthResponse>('POST', '/v1/auth/login', { email: f.email, password: f.password });
       useAuth.getState().setSession({ token: r.token, workspace: r.workspace, role: r.role, email: f.email.toLowerCase() });
     } catch (err) {
@@ -65,6 +69,13 @@ export default function Login() {
                 <label className="label" htmlFor="workspace">Nombre del espacio</label>
                 <input className="input" id="workspace" name="workspace" defaultValue="Nodaria Tech" required minLength={2} />
               </div>
+              {needsToken && (
+                <div>
+                  <label className="label" htmlFor="setupToken">Código de instalación</label>
+                  <input className="input code" id="setupToken" name="setupToken" autoComplete="off" required />
+                  <p className="mt-1 text-[12px] text-ink-3">Es el valor de SETUP_TOKEN en el .env del servidor.</p>
+                </div>
+              )}
               <div>
                 <label className="label" htmlFor="name">Tu nombre</label>
                 <input className="input" id="name" name="name" autoComplete="name" required />

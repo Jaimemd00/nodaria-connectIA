@@ -104,16 +104,14 @@ node scripts/e2e.mjs                             # 23 comprobaciones contra un n
 
 ## Desplegar
 
-Connect IA va en su propio droplet. El VPS de la Nodaria API no se toca.
+Guía paso a paso en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md). En resumen:
 
 ```bash
-cp .env.example .env    # POSTGRES_PASSWORD, SHIELD_SERVICE_TOKEN
-mkdir -p secrets && python3 -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())" > secrets/shield_master_key
-chmod 600 secrets/shield_master_key
+./scripts/generar-env.sh         # .env y clave maestra aleatorios; imprime el código de instalación
 docker compose up -d --build
 ```
 
-Después, copia `infra/nginx/connect.nodariatech.es.conf` al Nginx del host y ejecuta `certbot --nginx -d connect.nodariatech.es`.
+Después, el sitio de Nginx de `infra/nginx/` y `certbot --nginx -d connect.nodariatech.es`.
 
 **Guarda una copia de `secrets/shield_master_key` fuera del servidor.** Sin ella no se pueden descifrar las claves de los n8n.
 

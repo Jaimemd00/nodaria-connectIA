@@ -13,6 +13,8 @@ const Env = z.object({
   N8N_WORKFLOWS_SYNC_MS: z.coerce.number().min(10000).default(60000),
   HEALTH_INTERVAL_MS: z.coerce.number().default(30000),
   LOG_LEVEL: z.string().default('info'),
+  /** Si está definido, crear la cuenta propietaria (primer arranque) exige este código. Recomendado en servidores públicos. */
+  SETUP_TOKEN: z.string().min(16).optional(),
 });
 
 export type Config = z.infer<typeof Env>;

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticate } from '../auth.js';
@@ -9,6 +9,7 @@ const Bootstrap = z.object({
   name: z.string().min(1).max(80),
   email: z.email().transform((e) => e.toLowerCase()),
   password: z.string().min(10).max(256),
+  setupToken: z.string().max(256).optional(),
 });
 const Login = z.object({
   email: z.email().transform((e) => e.toLowerCase()),
@@ -19,17 +20,26 @@ const Login = z.object({
 const slugify = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workspace';
 
-export default async function authRoutes(app: FastifyInstance, { db, shield, verifier }: Deps) {
+const sameSecret = (a: string, b: string) => {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+
+export default async function authRoutes(app: FastifyInstance, { db, shield, verifier, config }: Deps) {
   let dummyHash: Promise<string> | undefined;
 
   app.get('/v1/auth/status', async () => {
     const { rows } = await db.query<{ n: number }>('SELECT count(*)::int AS n FROM users');
-    return { bootstrapped: rows[0].n > 0 };
+    return { bootstrapped: rows[0].n > 0, setupTokenRequired: Boolean(config.SETUP_TOKEN) };
   });
 
   /** Crea el primer workspace y su propietario. Solo funciona mientras no haya ningún usuario. */
   app.post('/v1/auth/bootstrap', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req, reply) => {
     const body = Bootstrap.parse(req.body);
+    if (config.SETUP_TOKEN && !sameSecret(body.setupToken ?? '', config.SETUP_TOKEN)) {
+      return reply.code(403).send({ error: 'Código de instalación incorrecto' });
+    }
     const { hash } = await shield.hashPassword(body.password);
     const client = await db.connect();
     let ws: { id: string; name: string };

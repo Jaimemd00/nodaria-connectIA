@@ -42,7 +42,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const status = (await api('GET', '/v1/auth/status')).data;
 const auth = status.bootstrapped
   ? await api('POST', '/v1/auth/login', { email: EMAIL, password: PASSWORD })
-  : await api('POST', '/v1/auth/bootstrap', { workspace: 'Nodaria Tech', name: 'Jaime', email: EMAIL, password: PASSWORD });
+  : await api('POST', '/v1/auth/bootstrap', { workspace: 'Nodaria Tech', name: 'Equipo', email: EMAIL, password: PASSWORD, setupToken: process.env.E2E_SETUP_TOKEN });
 ok(auth.status === 200, 'Acceso al panel', auth.data.role);
 token = auth.data.token;
 
