@@ -1,6 +1,6 @@
 # Nodaria Connect IA
 
-Panel interno de Nodaria Tech para **ver, vigilar y gobernar los n8n de nuestros clientes y los agentes de IA que viven en ellos**, desde un solo sitio.
+Centro de operaciones de Nodaria Tech: **todo lo que mantenemos a cada cliente —sus n8n, sus agentes de IA, sus webs y la actividad de su negocio— en un solo panel, con avisos en el móvil, informes que demuestran su valor y un portal para el propio cliente.**
 
 Connect IA no sustituye a n8n ni lo copia: los workflows se siguen construyendo y ejecutando en el n8n de cada cliente. Connect IA se pone por encima como intermediario.
 
@@ -8,6 +8,9 @@ Connect IA no sustituye a n8n ni lo copia: los workflows se siguen construyendo 
 - Enseña cada ejecución nodo a nodo, en vivo.
 - Detecta qué agentes IA hay, con qué modelo y qué herramientas MCP usan.
 - Permite actuar (activar, desactivar, reintentar, parar) con permisos, aprobaciones y auditoría.
+- Vigila también lo que n8n no ve: webs, certificados SSL y señales de negocio de cualquier plataforma.
+- Avisa (push, Telegram, webhook), mide el valor de cada automatización y lo cuenta en un informe mensual.
+- Es un servidor MCP: Claude puede consultar y pedir acciones, que siempre aprueba una persona.
 
 ## Cómo encaja
 
@@ -26,26 +29,36 @@ Cada cliente mantiene su propio n8n en su servidor: sus datos y credenciales no 
 
 ## Qué hace hoy
 
-- **Panel:**
-  - Estado de cada n8n (conectado, sin respuesta o clave rechazada) con su latencia.
-  - Actividad de las últimas 24 horas.
-  - Fallos recientes de todos los clientes.
-- **Workflows:** los de todos los clientes en una lista, con su disparador, sus agentes IA, si exponen MCP, la última ejecución y los errores de 24 horas.
-- **Vista de un workflow:**
-  - Se dibuja en solo lectura a partir de su JSON de n8n, incluidos los subnodos de IA (modelo, memoria, herramientas).
-  - Al elegir una ejecución, se **reproduce nodo a nodo**: estado, duración, elementos por salida, la rama que se tomó y, si falló, en qué nodo y por qué.
-  - Si la ejecución sigue en marcha, se va actualizando.
-  - Desde aquí se activa, desactiva, reintenta, para o se abre en n8n.
-- **Ejecuciones en vivo:** las nuevas aparecen solas, de todos los clientes, con filtros por cliente y por estado.
-- **Agentes IA:** mapa por cliente de cada agente con su modelo, su memoria y sus herramientas, señalando cuáles son MCP y contra qué servidor. Incluye también los workflows que exponen herramientas por MCP (nodo MCP Server Trigger).
-- **Servidores MCP:** catálogo propio de servidores MCP con descubrimiento de herramientas, nivel de riesgo y playground.
-- **Seguridad (Connect Shield, en Python):**
-  - La clave de API de cada n8n se guarda cifrada (AES-256-GCM en sobre).
-  - Cada uso de esa clave necesita un **permiso firmado (Ed25519) de un solo uso** para esa operación concreta.
-  - Las escrituras sobre n8n pasan por políticas y quedan en una auditoría encadenada y firmada: por defecto piden aprobación, y un administrador que pulsa el botón la da.
-  - La sincronización automática usa lecturas "silenciosas" para no llenar la auditoría.
-- **Privacidad:** de n8n solo se guarda la estructura de los workflows (con una lista blanca de parámetros sin secretos) y el estado y la duración de las ejecuciones. **Nunca el contenido de los datos.** Las respuestas de n8n no se reenvían tal cual.
-- **Aislamiento:** Row Level Security forzada en Postgres para preparar el uso multi-cliente.
+**Operación**
+- **Panel:** fichas de estado (incidencias, webs, n8n, tiempo ahorrado este mes), actividad de 24 h, clientes y fallos recientes.
+- **Avisos:** reglas (falla un workflow, cae un n8n, cae una web, caduca un certificado, deja de llegar una señal) que abren **incidencias** y se resuelven solas cuando el problema se arregla. Los fallos intermitentes no repiten avisos. Canales: **notificación push**, **Telegram** y **webhook firmado** (HMAC) para reenviar desde n8n por email o WhatsApp.
+- **Workflows y vista de un workflow:** lienzo de solo lectura dibujado desde n8n, reproducción **nodo a nodo** de cada ejecución, en vivo mientras corre, y acciones con permisos. Panel «Este mes» con lo producido, el tiempo ahorrado y el coste de IA.
+- **Agentes IA:** mapa por cliente de cada agente con su modelo, memoria y herramientas MCP.
+- **Ejecuciones en vivo** de todos los clientes, con el nodo y el motivo de cada fallo.
+
+**Clientes**
+- **Fichas de cliente** (contacto, cuota de mantenimiento) que se crean solas al conectar su n8n, sus webs o sus señales.
+- **Webs y APIs:** comprobación cada minuto, disponibilidad a 24 h y 30 días, tiempo de respuesta, días de certificado SSL y texto que debe aparecer. Confirma con un segundo intento antes de dar algo por caído.
+- **Señales:** URL con token por fuente para que **cualquier plataforma** (n8n, WooCommerce, PrestaShop, Shopify, Stripe, cron…) avise de lo que pasa: pedidos, leads, copias. Solo se guarda el evento, un número y una etiqueta.
+- **Informes mensuales** por cliente, listos para PDF: tareas realizadas, horas ahorradas y su valor, comparación con la cuota, coste de IA, disponibilidad de webs, incidencias y actividad del negocio.
+- **Portal del cliente:** enlace privado y revocable, sin cuenta, con el estado en vivo de sus servicios y su informe.
+
+**Control**
+- **Aprobaciones:** lo que pide un operador o un agente y Shield marca como «preguntar» queda pendiente y llega al móvil de los administradores con botones **Aprobar / Denegar**.
+- **Connect IA como servidor MCP** (`/mcp`): 14 herramientas para Claude u otros agentes (resumen, clientes, incidencias, fallos, workflows, detalle de ejecución, webs, señales, informe mensual y peticiones de acción). Tokens personales de solo consulta o con permiso para pedir acciones.
+- **Servidores MCP** propios con descubrimiento de herramientas y playground. **Secretos** cifrados. **Seguridad** con políticas y auditoría.
+
+**Cuenta**
+- **Perfil:** datos, contraseña, **verificación en dos pasos** (TOTP con códigos de recuperación), notificaciones de este dispositivo, dispositivos con la sesión guardada, tokens para agentes y **cerrar sesión** aquí o en todos los dispositivos.
+- **Empresa:** datos fiscales y de contacto (salen en los informes), valor de la hora de trabajo y precios de IA.
+- **Equipo:** roles (lector, operador, editor, administrador, propietario), alta con contraseña temporal y baja que corta sesiones, tokens y avisos.
+- **App instalable (PWA)** en el móvil, con su icono, accesos directos y «mantener la sesión iniciada 30 días».
+
+**Seguridad y privacidad (Connect Shield, en Python)**
+- Claves de los n8n y tokens de los canales cifrados (AES-256-GCM en sobre); cada uso necesita un **permiso firmado Ed25519 de un solo uso**.
+- Políticas por operación y auditoría encadenada y firmada; la sincronización usa lecturas silenciosas.
+- De n8n solo se guarda la estructura de los workflows, estados, duraciones, el resumen del fallo y los tokens de IA. **Nunca el contenido de los datos.**
+- Row Level Security forzada en Postgres; los monitores no pueden sondear la red interna.
 
 ## Conectar el n8n de un cliente
 
@@ -54,7 +67,7 @@ Cada cliente mantiene su propio n8n en su servidor: sus datos y credenciales no 
    Con eso Connect IA no puede crear ni borrar workflows ni ver credenciales.
 2. En el Nginx de su droplet, permite `/api/v1` solo desde la IP de Connect IA.
 3. Recomendado en su n8n: `EXECUTIONS_DATA_SAVE_ON_PROGRESS=true`, para ver nodo a nodo las ejecuciones largas mientras corren.
-4. En Connect IA: **Clientes n8n → Conectar n8n**, con la URL y la clave. Se sincroniza al momento.
+4. En Connect IA: **Conexiones n8n → Conectar n8n**, con la URL y la clave. Se sincroniza al momento.
 
 ## Estructura
 
@@ -115,9 +128,18 @@ Después, el sitio de Nginx de `infra/nginx/` y `certbot --nginx -d connect.noda
 
 **Guarda una copia de `secrets/shield_master_key` fuera del servidor.** Sin ella no se pueden descifrar las claves de los n8n.
 
+## Conectar Claude (MCP)
+
+En **Tu perfil → Acceso para agentes**, crea un token. Con Claude Code:
+
+```bash
+claude mcp add --transport http connect-ia https://connect.nodariatech.es/mcp --header "Authorization: Bearer cnx_…"
+```
+
+Cualquier otro cliente MCP: la misma URL y la cabecera `Authorization: Bearer <token>`.
+
 ## Siguientes pasos
 
-- **Agentes externos a través de Connect IA:** que Claude u otros agentes lancen workflows de un cliente vía el MCP de instancia de su n8n, pasando por Connect IA para que Shield autorice y audite cada llamada.
-- **Alertas:** aviso por email o Telegram cuando falle un workflow crítico de un cliente.
-- **Conector saliente opcional:** un contenedor junto a cada n8n que abre él la conexión, para no exponer ningún puerto del cliente y tener tiempo real sin consultas periódicas.
-- **Acceso de clientes:** cada cliente ve solo su espacio. Los datos ya están separados por espacio de trabajo.
+- **Conector saliente opcional** junto a cada n8n: abre él la conexión, sin exponer puertos del cliente, y da tiempo real sin consultas periódicas.
+- **Más conectores** con el mismo contrato que n8n: Make, Zapier y el CRM de Everest.
+- **Producto (SaaS para agencias):** alta de espacios de trabajo, planes y facturación. Los datos ya están aislados por espacio.

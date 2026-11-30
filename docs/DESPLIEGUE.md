@@ -83,7 +83,20 @@ Solo deberían estar abiertos 22, 80 y 443. Docker no publica nada más porque e
      proxy_pass http://127.0.0.1:5678;   # el mismo destino que el resto de su n8n
    }
    ```
-3. En Connect IA: **Clientes n8n → Conectar n8n**.
+3. En Connect IA: **Conexiones n8n → Conectar n8n**.
+
+## 9. Avisos en el móvil
+
+1. Abre Connect IA en el móvil. En iPhone: **Compartir → Añadir a pantalla de inicio** y ábrelo desde el icono (Apple solo permite notificaciones a las apps instaladas). En Android, Chrome ofrece **Instalar app**.
+2. Entra marcando **Mantener la sesión iniciada en este dispositivo**.
+3. **Tu perfil → Notificaciones → Activar avisos aquí**, y **Enviar prueba**.
+4. **Avisos → Canales → Notificación en el móvil**, y **Avisos → Reglas → Crear las recomendadas**.
+
+Las claves de las notificaciones (VAPID) se generan solas en el primer arranque y se guardan en la base de datos.
+
+## 10. Conectar Claude
+
+En **Tu perfil → Acceso para agentes**, crea un token y sigue el comando que aparece. Lo que Claude pida hacer llega a **Aprobaciones** y a tu móvil.
 
 ## Mantenimiento
 

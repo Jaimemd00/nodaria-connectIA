@@ -66,6 +66,8 @@ jobs:
       N8N_OWNER_EMAIL: ci@nodariatech.es
       N8N_OWNER_PASSWORD: Ci-n8n-2026-x
       N8N_SYNC_INTERVAL_MS: "2000"
+      ALLOW_PRIVATE_MONITORS: "true"
+      PUBLIC_URL: http://127.0.0.1:4000
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
