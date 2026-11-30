@@ -258,7 +258,12 @@ export default async function n8nRoutes(app: FastifyInstance, { db, shield, veri
                   (SELECT count(*)::int FROM monitors WHERE NOT paused AND status IN ('up','degraded')) AS monitors_up,
                   (SELECT count(*)::int FROM incidents WHERE status <> 'resolved') AS incidents_open,
                   (SELECT count(*)::int FROM incidents WHERE status <> 'resolved' AND severity = 'critical') AS incidents_critical,
-                  (SELECT count(*)::int FROM signal_events WHERE at > now() - interval '24 hours') AS signals_24h`,
+                  (SELECT count(*)::int FROM signal_events WHERE at > now() - interval '24 hours') AS signals_24h,
+                  (SELECT round(coalesce(sum(d.ok * v.minutes_per_run), 0) / 60.0, 1)::float FROM n8n_daily_stats d
+                     JOIN workflow_value v ON v.instance_id = d.instance_id AND v.workflow_id = d.workflow_id
+                    WHERE d.day >= date_trunc('month', now())::date) AS hours_saved_month,
+                  (SELECT round(coalesce(sum(ai_cost), 0), 2)::float FROM n8n_daily_stats WHERE day >= date_trunc('month', now())::date) AS ai_cost_month,
+                  (SELECT hourly_rate::float FROM workspaces WHERE id = current_setting('app.workspace_id')::uuid) AS hourly_rate`,
         )
       ).rows[0];
       const failures = (

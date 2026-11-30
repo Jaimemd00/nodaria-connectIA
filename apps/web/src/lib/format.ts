@@ -68,3 +68,8 @@ export const INSTANCE_LABEL: Record<string, string> = {
 
 export const duration = (ms: number | null | undefined) =>
   ms == null ? '—' : ms < 1000 ? `${ms} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60000)} min ${Math.round((ms % 60000) / 1000)} s`;
+
+export const money = (n: number | null | undefined, currency = 'EUR') =>
+  n == null ? '—' : n.toLocaleString('es-ES', { style: 'currency', currency, maximumFractionDigits: n !== 0 && Math.abs(n) < 10 ? 2 : 0 });
+
+export const pct = (n: number | null | undefined) => (n == null ? '—' : `${n.toLocaleString('es-ES', { maximumFractionDigits: 2 })} %`);

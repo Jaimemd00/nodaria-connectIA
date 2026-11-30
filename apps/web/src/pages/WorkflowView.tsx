@@ -1,3 +1,4 @@
+import { ValuePanel } from '../components/ValuePanel';
 import { Background, BackgroundVariant, Controls, MarkerType, ReactFlow, ReactFlowProvider, useEdgesState, useNodesInitialized, useNodesState, useReactFlow } from '@xyflow/react';
 import { ArrowLeft, ExternalLink, Play, RefreshCw, RotateCcw, Square } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -314,6 +315,8 @@ function View({ instanceId, workflowId }: { instanceId: string; workflowId: stri
               )}
             </section>
           )}
+
+          {!view && !node && <ValuePanel instanceId={instanceId} workflowId={workflowId} />}
 
           <div className="flex items-center justify-between px-4 pt-3 pb-2">
             <h2 className="font-semibold">Ejecuciones recientes</h2>

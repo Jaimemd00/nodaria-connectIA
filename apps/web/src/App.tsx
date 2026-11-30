@@ -8,6 +8,8 @@ import { startLive, useLive } from './lib/live';
 import { go, useRoute } from './lib/router';
 import Agents from './pages/Agents';
 import Alerts from './pages/Alerts';
+import Clients from './pages/Clients';
+import Reports from './pages/Reports';
 import Monitors from './pages/Monitors';
 import Signals from './pages/Signals';
 import Company from './pages/Company';
@@ -59,7 +61,7 @@ function Shell() {
 
   return (
     <div className="flex h-full flex-col md:flex-row">
-      <aside className="hidden md:flex w-[232px] shrink-0 flex-col border-r border-line bg-surface">
+      <aside className="no-print hidden md:flex w-[232px] shrink-0 flex-col border-r border-line bg-surface">
         <div className="flex items-center gap-2.5 px-5 h-16">
           <Logo className="size-7" />
           <div className="leading-tight">
@@ -123,6 +125,8 @@ function Shell() {
         {section === 'secretos' && <Secrets />}
         {section === 'seguridad' && <Security />}
         {section === 'avisos' && <Alerts />}
+        {section === 'clientes' && <Clients />}
+        {section === 'informes' && <Reports />}
         {section === 'monitores' && <Monitors />}
         {section === 'senales' && <Signals />}
         {section === 'empresa' && <Company />}
@@ -131,7 +135,7 @@ function Shell() {
       </main>
 
       {/* barra inferior en móvil */}
-      <nav className="md:hidden flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]" aria-label="Principal">
+      <nav className="no-print md:hidden flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]" aria-label="Principal">
         {NAV.filter((n) => MOBILE_TABS.includes(n.key)).map(({ key, short, icon: Icon }) => (
           <button
             key={key}

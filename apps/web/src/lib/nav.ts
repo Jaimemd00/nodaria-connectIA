@@ -1,4 +1,4 @@
-import { Activity, Bell, Bot, Building2, Globe, KeyRound, LayoutDashboard, Radio, Server, ServerCog, ShieldCheck, UserRound, Workflow, type LucideIcon } from 'lucide-react';
+import { Activity, Bell, Bot, Building2, FileBarChart, Globe, KeyRound, Users, LayoutDashboard, Radio, Server, ServerCog, ShieldCheck, UserRound, Workflow, type LucideIcon } from 'lucide-react';
 
 export type NavItem = { key: string; label: string; short: string; icon: LucideIcon };
 export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
@@ -15,9 +15,11 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: 'Clientes',
     items: [
-      { key: 'instancias', label: 'Clientes n8n', short: 'Clientes', icon: ServerCog },
+      { key: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users },
+      { key: 'instancias', label: 'Conexiones n8n', short: 'n8n', icon: ServerCog },
       { key: 'monitores', label: 'Webs y APIs', short: 'Webs', icon: Globe },
       { key: 'senales', label: 'Señales', short: 'Señales', icon: Radio },
+      { key: 'informes', label: 'Informes', short: 'Informes', icon: FileBarChart },
     ],
   },
   {

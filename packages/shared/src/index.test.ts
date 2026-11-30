@@ -100,3 +100,30 @@ describe('operaciones', () => {
     expect(CreateRuleBody.safeParse({ name: 'x', kind: 'signal_missing' }).success).toBe(false);
   });
 });
+
+import { aiCost, DEFAULT_AI_PRICES, extractTokenUsage, failureSummary, monthLabel, previousMonth, savings } from './metrics';
+describe('métricas', () => {
+  const graph = { nodes: [{ id: 'Modelo Claude', role: 'model', n8nType: 'lmChatAnthropic', label: 'Modelo Claude', detail: 'claude-sonnet-4-5', position: [0, 0], disabled: false, outputs: [] }], edges: [] } as never;
+  const exec = {
+    id: '1', status: 'success', mode: 'webhook', startedAt: '', stoppedAt: '', workflowId: 'w',
+    data: { resultData: { runData: {
+      'Modelo Claude': [
+        { data: { ai_languageModel: [[{ json: { response: { generations: [['texto privado']] }, tokenUsage: { promptTokens: 1200, completionTokens: 300 } } }]] } },
+        { data: { ai_languageModel: [[{ json: { tokenUsageEstimate: { promptTokens: 800, completionTokens: 200 } } }]] } },
+      ],
+      'Otro nodo': [{ data: { main: [[{ json: { tokenUsage: { promptTokens: 999999 } } }]] } }],
+    } } },
+  } as never;
+  it('suma tokens solo de los nodos de modelo y calcula el coste', () => {
+    const u = extractTokenUsage(exec, graph)!;
+    expect(u).toMatchObject({ tokensIn: 2000, tokensOut: 500, model: 'claude-sonnet-4-5' });
+    expect(aiCost(u, DEFAULT_AI_PRICES)).toBeCloseTo((2000 * 3 + 500 * 15) / 1e6, 6);
+    expect(extractTokenUsage({ ...(exec as object), data: { resultData: { runData: {} } } } as never, graph)).toBeNull();
+  });
+  it('resume fallos, ahorro y meses', () => {
+    expect(failureSummary({ data: { resultData: { error: { message: 'Timeout\nstack…', node: { name: 'Guardar en CRM' } } } } } as never)).toBe('Guardar en CRM: Timeout');
+    expect(savings(120, 5, 30)).toEqual({ hours: 10, value: 300 });
+    expect(previousMonth('2026-01')).toBe('2025-12');
+    expect(monthLabel('2026-11')).toBe('Noviembre de 2026');
+  });
+});

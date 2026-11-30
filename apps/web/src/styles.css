@@ -210,3 +210,21 @@ body {
     animation: none;
   }
 }
+
+/* ---------- impresión (informes) ---------- */
+@media print {
+  @page { size: A4; margin: 14mm; }
+  /* El informe se imprime siempre en claro, aunque la app esté en tema oscuro. */
+  :root, [data-theme='dark'] {
+    --c-canvas: #ffffff; --c-grid: #c9d1dc; --c-surface: #ffffff; --c-sunken: #f3f5f8; --c-line: #d6dce5;
+    --c-ink: #16213a; --c-ink-2: #4b5671; --c-ink-3: #7a849b; --c-cobalt: #2c47e8; --c-cobalt-soft: #e5e9fd;
+    --c-ok: #1f9d57; --c-err: #d6453d; --c-wait: #7c4ddb;
+    color-scheme: light;
+  }
+  html, body, #root { height: auto !important; overflow: visible !important; background: #fff !important; }
+  .no-print { display: none !important; }
+  main { overflow: visible !important; }
+  .report { border: 0 !important; padding: 0 !important; }
+  .break-inside-avoid { break-inside: avoid; }
+  a { color: inherit; text-decoration: none; }
+}

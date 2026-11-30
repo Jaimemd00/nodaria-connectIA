@@ -6,6 +6,7 @@ import type { InstanceStatus } from './n8n';
 
 export * from './n8n';
 export * from './ops';
+export * from './metrics';
 
 // ---------- roles ----------
 export const ROLES = ['viewer', 'operator', 'editor', 'admin', 'owner'] as const;

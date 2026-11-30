@@ -101,7 +101,72 @@ export default function Company() {
             )}
           </form>
         </Section>
+
+        <AiPrices canEdit={canEdit} currency={ws.currency} />
       </div>
     </div>
+  );
+}
+
+interface Price {
+  match: string;
+  input: number;
+  output: number;
+}
+
+/** Precios por millón de tokens de cada familia de modelos, para calcular el coste de la IA de cada cliente. */
+function AiPrices({ canEdit, currency }: { canEdit: boolean; currency: string }) {
+  const [data, setData] = useState<{ prices: Price[]; custom: boolean; defaults: Price[] } | null>(null);
+  const [rows, setRows] = useState<Price[]>([]);
+  const [msg, setMsg] = useState('');
+  const load = () =>
+    api<{ prices: Price[]; custom: boolean; defaults: Price[] }>('GET', '/v1/workspace/ai-prices').then((r) => {
+      setData(r);
+      setRows(r.prices);
+    });
+  useEffect(() => {
+    load().catch(() => {});
+  }, []);
+  if (!data) return null;
+  const set = (i: number, k: keyof Price, v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: k === 'match' ? v : Number(v) } : r)));
+  const save = async (prices: Price[] | null) => {
+    await api('PUT', '/v1/workspace/ai-prices', { prices });
+    setMsg(prices ? 'Precios guardados. Se aplican a las ejecuciones nuevas.' : 'Vuelves a usar los precios orientativos.');
+    load();
+  };
+  return (
+    <Section
+      title="Precios de IA"
+      description={`Coste por millón de tokens (${currency}). Se busca cada texto dentro del nombre del modelo, de arriba abajo. ${data.custom ? 'Estás usando tus precios.' : 'Son precios orientativos: ajústalos a lo que te cobra tu proveedor.'}`}
+    >
+      {msg && <p className="mb-3 text-[14px] text-ok">{msg}</p>}
+      <table className="table">
+        <thead>
+          <tr>
+            <th>El modelo contiene</th>
+            <th className="text-right">Entrada</th>
+            <th className="text-right">Salida</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>
+              <td><input className="input code h-8" value={r.match} disabled={!canEdit} onChange={(e) => set(i, 'match', e.target.value)} aria-label="El modelo contiene" /></td>
+              <td><input className="input h-8 text-right w-24 ml-auto" type="number" step="0.01" min={0} value={r.input} disabled={!canEdit} onChange={(e) => set(i, 'input', e.target.value)} aria-label={`Precio de entrada de ${r.match}`} /></td>
+              <td><input className="input h-8 text-right w-24 ml-auto" type="number" step="0.01" min={0} value={r.output} disabled={!canEdit} onChange={(e) => set(i, 'output', e.target.value)} aria-label={`Precio de salida de ${r.match}`} /></td>
+              <td className="text-right">{canEdit && <button className="btn btn-ghost px-2" aria-label={`Quitar ${r.match}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}>×</button>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {canEdit && (
+        <div className="mt-3 flex flex-wrap gap-2 justify-end">
+          <button className="btn btn-ghost" onClick={() => setRows([...rows, { match: '', input: 0, output: 0 }])}>Añadir modelo</button>
+          {data.custom && <button className="btn btn-line" onClick={() => save(null)}>Usar los orientativos</button>}
+          <button className="btn btn-primary" onClick={() => save(rows.filter((r) => r.match.trim().length >= 2))}>Guardar precios</button>
+        </div>
+      )}
+    </Section>
   );
 }

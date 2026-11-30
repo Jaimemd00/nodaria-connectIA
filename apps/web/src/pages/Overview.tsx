@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Empty, ExecStatus, Notice, PageHeader, StatusDot } from '../components/ui';
 import { api, type Instance } from '../lib/api';
-import { ago, dateTime, INSTANCE_LABEL } from '../lib/format';
+import { ago, dateTime, INSTANCE_LABEL, money } from '../lib/format';
 import { onLive } from '../lib/live';
 import { go } from '../lib/router';
 
@@ -20,6 +20,9 @@ interface Overview {
     incidents_open: number;
     incidents_critical: number;
     signals_24h: number;
+    hours_saved_month: number;
+    ai_cost_month: number;
+    hourly_rate: number;
   };
   failures: { instance_id: string; client: string; id: string; workflow_id: string; workflow_name: string; status: string; started_at: string }[];
   hourly: { hour_ms: string; ok: number; error: number }[];
@@ -93,11 +96,11 @@ export default function OverviewPage() {
               note={`${t.active_workflows} workflows activos`}
             />
             <Tile
-              href="#/senales"
-              label="Señales en 24 h"
-              value={t.signals_24h.toLocaleString('es-ES')}
+              href="#/informes"
+              label="Tiempo ahorrado este mes"
+              value={`${t.hours_saved_month.toLocaleString('es-ES')} h`}
               tone="none"
-              note={`${t.executions_24h} ejecuciones${t.errors_24h ? ` · ${t.errors_24h} con error` : ''}`}
+              note={t.hours_saved_month ? `≈ ${money(t.hours_saved_month * t.hourly_rate)}${t.ai_cost_month ? ` · IA ${money(t.ai_cost_month)}` : ''}` : 'Indica cuánto ahorra cada workflow'}
             />
           </section>
         )}

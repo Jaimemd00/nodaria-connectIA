@@ -7,6 +7,12 @@
  * la auditoría con una entrada cada pocos segundos.
  */
 import {
+  aiCost,
+  DEFAULT_AI_PRICES,
+  extractTokenUsage,
+  failureSummary,
+  type AiPrice,
+  type ViewGraph,
   describeAgents,
   describeMcp,
   executionMs,
@@ -23,6 +29,9 @@ import { BlockedError, type InstanceRow, type N8nAccess } from './access.js';
 import { N8nError } from './client.js';
 
 const KEEP_EXECUTIONS = 1000;
+
+const FAILED = new Set(['error', 'crashed']);
+const FINISHED = new Set(['success', 'error', 'crashed', 'canceled']);
 
 export class N8nSync {
   private timer: NodeJS.Timeout | null = null;
@@ -164,6 +173,18 @@ export class N8nSync {
              ms = excluded.ms, synced_at = now()`,
           [inst.id, inst.workspace_id, id, String(e.workflowId), e.status, e.mode ?? null, e.startedAt ?? null, e.stoppedAt ?? null, executionMs(e), e.retryOf ?? null],
         );
+        // La primera vez que una ejecución termina, cuenta en las estadísticas del día.
+        if (FINISHED.has(e.status) && !FINISHED.has(before ?? '') && e.startedAt) {
+          const ok = e.status === 'success' ? 1 : 0;
+          const err = FAILED.has(e.status) ? 1 : 0;
+          await tx.query(
+            `INSERT INTO n8n_daily_stats (instance_id, workspace_id, workflow_id, day, runs, ok, errors, ms_sum)
+             SELECT $1, $2, $3, ($4::timestamptz AT TIME ZONE w.timezone)::date, 1, $5, $6, $7 FROM workspaces w WHERE w.id = $2
+             ON CONFLICT (instance_id, workflow_id, day) DO UPDATE SET runs = n8n_daily_stats.runs + 1, ok = n8n_daily_stats.ok + $5,
+               errors = n8n_daily_stats.errors + $6, ms_sum = n8n_daily_stats.ms_sum + $7`,
+            [inst.id, inst.workspace_id, String(e.workflowId), e.startedAt, ok, err, executionMs(e) ?? 0],
+          );
+        }
         out.push({ e, isNew: before === undefined, name: names.get(String(e.workflowId)) ?? `Workflow ${e.workflowId}` });
       }
       await tx.query(
@@ -174,6 +195,11 @@ export class N8nSync {
       return out;
     });
     if (silent) return; // primera sincronización: el histórico no es "en vivo"
+    // Antes de avisar de un fallo, se averigua en qué nodo y por qué (una línea, sin datos).
+    const errors = new Map<string, string | null>();
+    for (const { e } of changed.filter((c) => FAILED.has(c.e.status)).slice(0, 5)) {
+      errors.set(String(e.id), await this.enrich(inst, String(e.id), String(e.workflowId)).catch(() => null));
+    }
     for (const { e, isNew, name } of changed.reverse()) {
       this.bus.publish(inst.workspace_id, {
         type: 'execution.updated',
@@ -186,10 +212,55 @@ export class N8nSync {
         mode: e.mode ?? null,
         startedAt: e.startedAt ?? null,
         ms: executionMs(e),
-        error: null,
+        error: errors.get(String(e.id)) ?? null,
         isNew,
         at: now(),
       });
     }
+    // Coste de IA: las ejecuciones terminadas de workflows con agentes se leen (solo tokens) en segundo plano.
+    const agentic = await withWorkspace(this.db, inst.workspace_id, (tx) =>
+      tx.query<{ n8n_id: string }>("SELECT n8n_id FROM n8n_workflows WHERE instance_id = $1 AND jsonb_array_length(agents) > 0", [inst.id]),
+    );
+    const withAgents = new Set(agentic.rows.map((r) => r.n8n_id));
+    const pending = changed.filter((c) => FINISHED.has(c.e.status) && withAgents.has(String(c.e.workflowId)) && !errors.has(String(c.e.id)));
+    for (const { e } of pending.slice(0, 5)) void this.enrich(inst, String(e.id), String(e.workflowId)).catch(() => {});
+  }
+
+  /**
+   * Lee el detalle de una ejecución (en silencio) y guarda solo: el resumen del fallo y los tokens/coste de IA.
+   * Devuelve el resumen del fallo, si lo hay.
+   */
+  async enrich(inst: InstanceRow, executionId: string, workflowId: string): Promise<string | null> {
+    const exec = await this.access.with(inst, 'execution.read', { execution: executionId }, { actor: 'connect-sync', quiet: true }, (c) =>
+      c.getExecution(executionId),
+    );
+    const meta = await withWorkspace(this.db, inst.workspace_id, (tx) =>
+      tx.query<{ graph: ViewGraph; ai_prices: AiPrice[] | null }>(
+        `SELECT w.graph, ws.ai_prices FROM n8n_workflows w JOIN workspaces ws ON ws.id = w.workspace_id
+          WHERE w.instance_id = $1 AND w.n8n_id = $2`,
+        [inst.id, workflowId],
+      ),
+    );
+    const graph = meta.rows[0]?.graph ?? { nodes: [], edges: [] };
+    const usage = extractTokenUsage(exec, graph);
+    const summary = failureSummary(exec);
+    const cost = usage ? aiCost(usage, meta.rows[0]?.ai_prices ?? DEFAULT_AI_PRICES) : null;
+    await withWorkspace(this.db, inst.workspace_id, async (tx) => {
+      const { rows } = await tx.query<{ started_at: Date | null }>(
+        `UPDATE n8n_executions SET error_summary = $3, tokens_in = $4, tokens_out = $5, ai_model = $6, ai_cost = $7, enriched = true
+          WHERE instance_id = $1 AND n8n_id = $2 AND NOT enriched RETURNING started_at`,
+        [inst.id, executionId, summary, usage?.tokensIn ?? null, usage?.tokensOut ?? null, usage?.model ?? null, cost],
+      );
+      // Los tokens se suman al día una sola vez (el UPDATE solo devuelve fila si no estaba enriquecida).
+      if (usage && rows[0]?.started_at) {
+        await tx.query(
+          `UPDATE n8n_daily_stats d SET tokens_in = d.tokens_in + $4, tokens_out = d.tokens_out + $5, ai_cost = d.ai_cost + $6
+             FROM workspaces w WHERE w.id = d.workspace_id AND d.instance_id = $1 AND d.workflow_id = $2
+              AND d.day = ($3::timestamptz AT TIME ZONE w.timezone)::date`,
+          [inst.id, workflowId, rows[0].started_at, usage.tokensIn, usage.tokensOut, cost ?? 0],
+        );
+      }
+    });
+    return summary;
   }
 }
