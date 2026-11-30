@@ -74,17 +74,18 @@ workflows.append({
     "settings": {"executionOrder": "v1"},
 })
 
-# 2. Nodaria: comprobación periódica que a veces falla
+# 2. Nodaria: comprobación periódica que a veces falla.
+#    Llama al /healthz del propio n8n (siempre existe) y falla a propósito en los minutos impares.
 workflows.append({
     "name": "Nodaria · Comprobación de servicios",
     "nodes": [
         node("Cada minuto", "n8n-nodes-base.scheduleTrigger", [0, 300], {"rule": {"interval": [{"field": "minutes", "minutesInterval": 1}]}}, version=1.2),
-        node("Comprobar API demo", "n8n-nodes-base.httpRequest", [260, 300], {"url": "http://127.0.0.1:4200/health", "options": {}}, version=4.2),
+        node("Comprobar n8n", "n8n-nodes-base.httpRequest", [260, 300], {"url": "http://127.0.0.1:5678/healthz", "options": {}}, version=4.2),
         ifnode("¿Minuto par?", [520, 300], "={{ $now.minute % 2 }}", "equals", 0),
         setnode("Todo correcto", [780, 200], {"estado": "ok"}),
         node("Alerta de caída", "n8n-nodes-base.stopAndError", [780, 400], {"errorMessage": "La comprobación ha detectado un servicio sin respuesta"}),
     ],
-    "connections": main(("Cada minuto", "Comprobar API demo"), ("Comprobar API demo", "¿Minuto par?"),
+    "connections": main(("Cada minuto", "Comprobar n8n"), ("Comprobar n8n", "¿Minuto par?"),
                         ("¿Minuto par?", "Todo correcto", 0), ("¿Minuto par?", "Alerta de caída", 1)),
     "settings": {"executionOrder": "v1"},
 })
