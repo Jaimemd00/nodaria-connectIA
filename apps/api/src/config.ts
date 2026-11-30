@@ -15,6 +15,12 @@ const Env = z.object({
   LOG_LEVEL: z.string().default('info'),
   /** Si está definido, crear la cuenta propietaria (primer arranque) exige este código. Recomendado en servidores públicos. */
   SETUP_TOKEN: z.string().min(16).optional(),
+  /** Dirección pública de Connect IA (enlaces de los avisos y de las señales). */
+  PUBLIC_URL: z.string().url().default('http://localhost:5173'),
+  /** Permite vigilar direcciones de la red interna con los monitores (por defecto no, por seguridad). */
+  ALLOW_PRIVATE_MONITORS: z.stringbool().default(false),
+  /** Contacto que se presenta a los servicios de push (mailto: o https:). */
+  VAPID_SUBJECT: z.string().default('mailto:nodariatech@gmail.com'),
 });
 
 export type Config = z.infer<typeof Env>;

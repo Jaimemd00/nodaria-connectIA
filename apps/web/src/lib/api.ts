@@ -37,7 +37,61 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+// ---------- dispositivo de confianza («mantener la sesión iniciada») ----------
+const DEVICE_KEY = 'connect.device';
+export const deviceToken = {
+  get: () => {
+    try {
+      return localStorage.getItem(DEVICE_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set: (t: string | null | undefined) => {
+    try {
+      if (t) localStorage.setItem(DEVICE_KEY, t);
+      else localStorage.removeItem(DEVICE_KEY);
+    } catch {
+      /* sin almacenamiento: no se recuerda el dispositivo */
+    }
+  },
+};
+
+/** Nombre legible del dispositivo, para la lista de dispositivos del perfil. */
+export function deviceName(): string {
+  const ua = navigator.userAgent;
+  const os = /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Dispositivo';
+  const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Navegador';
+  const app = matchMedia('(display-mode: standalone)').matches ? ' · app' : '';
+  return `${os} · ${br}${app}`;
+}
+
+let restoring: Promise<boolean> | null = null;
+/** Si este dispositivo tiene la sesión guardada, la recupera sin pedir contraseña. */
+export function restoreSession(): Promise<boolean> {
+  const token = deviceToken.get();
+  if (!token) return Promise.resolve(false);
+  restoring ??= (async () => {
+    try {
+      const res = await fetch('/v1/auth/device', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) });
+      if (!res.ok) {
+        if (res.status === 401) deviceToken.set(null);
+        return false;
+      }
+      const r = (await res.json()) as { token: string; deviceToken: string; workspace: Session['workspace']; role: Session['role']; email: string };
+      deviceToken.set(r.deviceToken);
+      useAuth.getState().setSession({ token: r.token, workspace: r.workspace, role: r.role, email: r.email });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      restoring = null;
+    }
+  })();
+  return restoring;
+}
+
+export async function api<T = unknown>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
   const token = useAuth.getState().session?.token;
   const res = await fetch(path, {
     method,
@@ -48,7 +102,11 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (res.status === 401 && token) useAuth.getState().setSession(null);
+  if (res.status === 401 && token) {
+    // La sesión caducó (por ejemplo, el móvil estuvo dormido): si el dispositivo es de confianza, se renueva y se reintenta.
+    if (!retried && deviceToken.get() && (await restoreSession())) return api<T>(method, path, body, true);
+    useAuth.getState().setSession(null);
+  }
   if (!res.ok) {
     const issues = data.issues as { message: string }[] | undefined;
     const msg = (data.error as string) ?? res.statusText;
@@ -193,10 +251,11 @@ export interface AuditEvent {
 /** Cierra la sesión en el servidor (deja de valer al instante) y en este dispositivo. */
 export async function logout(): Promise<void> {
   try {
-    await api('POST', '/v1/auth/logout');
+    await api('POST', '/v1/auth/logout', { deviceToken: deviceToken.get() ?? undefined });
   } catch {
     /* aunque falle la red, la sesión local se borra igualmente */
   }
+  deviceToken.set(null);
   useAuth.getState().setSession(null);
   location.hash = '/panel';
 }

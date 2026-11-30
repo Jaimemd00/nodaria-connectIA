@@ -55,6 +55,8 @@ services:
       SHIELD_URL: http://shield:4100
       SHIELD_SERVICE_TOKEN: ${SHIELD_SERVICE_TOKEN}
       CORS_ORIGIN: ${PUBLIC_URL:-https://connect.nodariatech.es}
+      PUBLIC_URL: ${PUBLIC_URL:-https://connect.nodariatech.es}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:nodariatech@gmail.com}
       SETUP_TOKEN: ${SETUP_TOKEN:-}
       N8N_SYNC_INTERVAL_MS: ${N8N_SYNC_INTERVAL_MS:-5000}
       N8N_WORKFLOWS_SYNC_MS: ${N8N_WORKFLOWS_SYNC_MS:-60000}

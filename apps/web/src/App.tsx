@@ -1,12 +1,15 @@
 import { LogOut, Menu, Moon, Sun } from 'lucide-react';
 import { MOBILE_TABS, NAV, NAV_GROUPS } from './lib/nav';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Logo } from './components/Logo';
-import { logout, startSessionRefresh, useAuth } from './lib/api';
+import { deviceToken, logout, restoreSession, startSessionRefresh, useAuth } from './lib/api';
 import { ROLE_LABEL } from './lib/format';
 import { startLive, useLive } from './lib/live';
 import { go, useRoute } from './lib/router';
 import Agents from './pages/Agents';
+import Alerts from './pages/Alerts';
+import Monitors from './pages/Monitors';
+import Signals from './pages/Signals';
 import Company from './pages/Company';
 import More from './pages/More';
 import Profile from './pages/Profile';
@@ -35,6 +38,13 @@ export default function App() {
     };
   }, [session?.workspace.id]);
 
+  // Si el dispositivo tiene la sesión guardada, se recupera antes de enseñar el login.
+  const [restoring, setRestoring] = useState(() => !session && Boolean(deviceToken.get()));
+  useEffect(() => {
+    if (restoring) void restoreSession().finally(() => setRestoring(false));
+  }, []);
+
+  if (restoring) return <div className="h-full grid place-items-center text-ink-3">Entrando…</div>;
   if (!session) return <Login />;
   return <Shell />;
 }
@@ -43,6 +53,7 @@ function Shell() {
   const [section, a, b] = useRoute();
   const session = useAuth((s) => s.session)!;
   const connected = useLive((s) => s.connected);
+  const openIncidents = useLive((s) => s.openIncidents);
   const [theme, toggleTheme] = useTheme();
   const editing = section === 'workflows' && a && b;
 
@@ -72,6 +83,7 @@ function Shell() {
                   >
                     <Icon className="size-[18px]" strokeWidth={1.8} />
                     {label}
+                    {key === 'avisos' && openIncidents > 0 && <Badge n={openIncidents} className="ml-auto" />}
                   </a>
                 ))}
               </div>
@@ -110,6 +122,9 @@ function Shell() {
         {section === 'servidores' && <Servers />}
         {section === 'secretos' && <Secrets />}
         {section === 'seguridad' && <Security />}
+        {section === 'avisos' && <Alerts />}
+        {section === 'monitores' && <Monitors />}
+        {section === 'senales' && <Signals />}
         {section === 'empresa' && <Company />}
         {section === 'perfil' && <Profile />}
         {section === 'mas' && <More />}
@@ -124,7 +139,10 @@ function Shell() {
             aria-current={section === key ? 'page' : undefined}
             className={`flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] ${section === key ? 'text-cobalt' : 'text-ink-3'}`}
           >
-            <Icon className="size-5" strokeWidth={1.8} />
+            <span className="relative">
+              <Icon className="size-5" strokeWidth={1.8} />
+              {key === 'avisos' && openIncidents > 0 && <Badge n={openIncidents} className="absolute -top-1.5 -right-2.5" />}
+            </span>
             {short}
           </button>
         ))}
@@ -143,5 +161,13 @@ function Shell() {
         })()}
       </nav>
     </div>
+  );
+}
+
+function Badge({ n, className = '' }: { n: number; className?: string }) {
+  return (
+    <span className={`min-w-[18px] h-[18px] px-1 rounded-full bg-err text-white text-[11px] font-semibold leading-[18px] text-center ${className}`} aria-label={`${n} sin resolver`}>
+      {n > 99 ? '99+' : n}
+    </span>
   );
 }

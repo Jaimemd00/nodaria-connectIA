@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticate } from '../auth.js';
 import type { Deps } from '../deps.js';
-import { checkSecondFactor } from './account.js';
+import { checkSecondFactor, sha256 } from './account.js';
 
 const Bootstrap = z.object({
   workspace: z.string().min(2).max(80).default('Nodaria Tech'),
@@ -17,7 +17,13 @@ const Login = z.object({
   password: z.string().min(1).max(256),
   workspaceId: z.string().uuid().optional(),
   code: z.string().trim().max(12).optional(),
+  remember: z.boolean().optional(),
+  device: z.string().trim().max(120).optional(),
 });
+const DeviceLogin = z.object({ token: z.string().min(20).max(100) });
+
+const DEVICE_DAYS = 30;
+const newDeviceToken = () => `dev_${randomBytes(32).toString('base64url')}`;
 
 const slugify = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'workspace';
@@ -103,12 +109,41 @@ export default async function authRoutes(app: FastifyInstance, deps: Deps) {
     }
     await db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
     const session = await shield.issueSession(user.id, m.workspace_id, m.role, body.email);
+    let deviceToken: string | undefined;
+    if (body.remember) {
+      deviceToken = newDeviceToken();
+      await db.query(
+        `INSERT INTO device_sessions (user_id, workspace_id, token_hash, name, expires_at) VALUES ($1,$2,$3,$4, now() + interval '${DEVICE_DAYS} days')`,
+        [user.id, m.workspace_id, sha256(deviceToken), body.device || 'Dispositivo'],
+      );
+      await shield.audit(m.workspace_id, user.id, 'device.trusted', `user:${user.id}`, { device: body.device ?? null });
+    }
     return {
       ...session,
+      deviceToken,
       workspace: { id: m.workspace_id, name: m.name },
       role: m.role,
       workspaces: ms.rows.map((r) => ({ id: r.workspace_id, name: r.name, role: r.role })),
     };
+  });
+
+  /** Entra con el token de un dispositivo de confianza. El token se renueva en cada uso. */
+  app.post('/v1/auth/device', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const { token } = DeviceLogin.parse(req.body);
+    const next = newDeviceToken();
+    const { rows } = await db.query<{ user_id: string; workspace_id: string; email: string; role: string; name: string }>(
+      `UPDATE device_sessions d SET token_hash = $2, last_used_at = now(), expires_at = now() + interval '${DEVICE_DAYS} days'
+         FROM users u, memberships m, workspaces w
+        WHERE d.token_hash = $1 AND d.expires_at > now() AND u.id = d.user_id
+          AND m.user_id = d.user_id AND m.workspace_id = d.workspace_id AND w.id = d.workspace_id
+        RETURNING d.user_id, d.workspace_id, u.email, m.role, w.name`,
+      [sha256(token), sha256(next)],
+    );
+    const d = rows[0];
+    if (!d) return reply.code(401).send({ error: 'Este dispositivo ya no tiene la sesión guardada' });
+    await db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [d.user_id]);
+    const session = await shield.issueSession(d.user_id, d.workspace_id, d.role, d.email);
+    return { ...session, deviceToken: next, workspace: { id: d.workspace_id, name: d.name }, role: d.role, email: d.email };
   });
 
   app.post('/v1/auth/refresh', { preHandler: authenticate(verifier) }, async (req, reply) => {

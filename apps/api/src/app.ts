@@ -9,6 +9,7 @@ import accountRoutes from './routes/account.js';
 import authRoutes from './routes/auth.js';
 import liveRoutes from './routes/live.js';
 import n8nRoutes from './routes/n8n.js';
+import opsRoutes from './routes/ops.js';
 import secretRoutes from './routes/secrets.js';
 import securityRoutes from './routes/security.js';
 import serverRoutes from './routes/servers.js';
@@ -49,7 +50,7 @@ export async function buildApp(deps: Deps) {
     return { ok: shield === 'ok' && db === 'ok', shield, db };
   });
 
-  for (const routes of [authRoutes, accountRoutes, secretRoutes, serverRoutes, n8nRoutes, securityRoutes, liveRoutes]) {
+  for (const routes of [authRoutes, accountRoutes, opsRoutes, secretRoutes, serverRoutes, n8nRoutes, securityRoutes, liveRoutes]) {
     await app.register(async (scope) => routes(scope, deps));
   }
   return app;

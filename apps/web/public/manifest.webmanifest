@@ -1,9 +1,21 @@
 {
   "name": "Nodaria Connect IA",
   "short_name": "Connect IA",
-  "start_url": "/",
+  "description": "Los n8n, webs y agentes IA de tus clientes, con avisos en el móvil.",
+  "lang": "es",
+  "start_url": "/#/panel",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#E8ECF1",
+  "orientation": "portrait-primary",
+  "background_color": "#16213A",
   "theme_color": "#16213A",
-  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Avisos", "url": "/#/avisos", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "En vivo", "url": "/#/ejecuciones", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
 }

@@ -253,7 +253,12 @@ export default async function n8nRoutes(app: FastifyInstance, { db, shield, veri
                   (SELECT coalesce(sum(jsonb_array_length(agents)),0)::int FROM n8n_workflows WHERE NOT archived) AS agents,
                   (SELECT count(*)::int FROM n8n_executions WHERE started_at > now() - interval '24 hours') AS executions_24h,
                   (SELECT count(*)::int FROM n8n_executions WHERE started_at > now() - interval '24 hours' AND status IN ('error','crashed')) AS errors_24h,
-                  (SELECT count(*)::int FROM n8n_executions WHERE status IN ('running','waiting','new')) AS running`,
+                  (SELECT count(*)::int FROM n8n_executions WHERE status IN ('running','waiting','new')) AS running,
+                  (SELECT count(*)::int FROM monitors WHERE NOT paused) AS monitors,
+                  (SELECT count(*)::int FROM monitors WHERE NOT paused AND status IN ('up','degraded')) AS monitors_up,
+                  (SELECT count(*)::int FROM incidents WHERE status <> 'resolved') AS incidents_open,
+                  (SELECT count(*)::int FROM incidents WHERE status <> 'resolved' AND severity = 'critical') AS incidents_critical,
+                  (SELECT count(*)::int FROM signal_events WHERE at > now() - interval '24 hours') AS signals_24h`,
         )
       ).rows[0];
       const failures = (

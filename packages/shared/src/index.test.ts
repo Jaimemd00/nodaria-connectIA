@@ -78,3 +78,25 @@ describe('CreateInstanceBody', () => {
     expect(r.baseUrl).toBe('https://n8n.globo.es');
   });
 });
+
+import { judgeCheck, isPrivateAddress, scopeMatches, SignalBody, CreateRuleBody } from './ops';
+describe('operaciones', () => {
+  it('decide el estado de un monitor', () => {
+    expect(judgeCheck({ statusCode: 200, ms: 120, expectStatus: 0, keyword: null, body: '' }).status).toBe('up');
+    expect(judgeCheck({ statusCode: 503, ms: 120, expectStatus: 0, keyword: null, body: '' })).toEqual({ status: 'down', error: 'Respondió 503' });
+    expect(judgeCheck({ statusCode: 200, ms: 120, expectStatus: 0, keyword: 'Añadir al carrito', body: '<h1>Mantenimiento</h1>' }).status).toBe('down');
+    expect(judgeCheck({ statusCode: 200, ms: 6000, expectStatus: 0, keyword: null, body: '' }).status).toBe('degraded');
+    expect(judgeCheck({ statusCode: null, ms: 10000, expectStatus: 0, keyword: null, body: null }).status).toBe('down');
+  });
+  it('bloquea direcciones internas', () => {
+    for (const ip of ['127.0.0.1', '10.0.0.5', '172.18.0.3', '192.168.1.1', '169.254.169.254', '::1', '::ffff:10.1.1.1', 'fd00::1']) expect(isPrivateAddress(ip)).toBe(true);
+    for (const ip of ['165.22.183.6', '1.1.1.1', '2606:4700::1111']) expect(isPrivateAddress(ip)).toBe(false);
+  });
+  it('ámbitos de reglas y señales', () => {
+    expect(scopeMatches({}, { client: 'Globo' })).toBe(true);
+    expect(scopeMatches({ client: 'Everest' }, { client: 'Globo' })).toBe(false);
+    expect(SignalBody.parse({ event: 'Pedido', value: '59.90' })).toEqual({ event: 'pedido', value: 59.9 });
+    expect(() => SignalBody.parse({ event: 'con espacios' })).toThrow();
+    expect(CreateRuleBody.safeParse({ name: 'x', kind: 'signal_missing' }).success).toBe(false);
+  });
+});

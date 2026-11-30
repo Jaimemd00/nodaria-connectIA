@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Logo } from '../components/Logo';
 import { Notice } from '../components/ui';
-import { api, useAuth, type ApiError, type Session } from '../lib/api';
+import { api, deviceName, deviceToken, useAuth, type ApiError, type Session } from '../lib/api';
 
 interface AuthResponse {
   token: string;
+  deviceToken?: string;
   workspace: { id: string; name: string };
   role: Session['role'];
 }
@@ -34,7 +35,8 @@ export default function Login() {
       const r =
         mode === 'bootstrap'
           ? await api<AuthResponse>('POST', '/v1/auth/bootstrap', { workspace: f.workspace, name: f.name, email: f.email, password: f.password, setupToken: f.setupToken })
-          : await api<AuthResponse>('POST', '/v1/auth/login', { email: f.email, password: f.password, code: f.code || undefined });
+          : await api<AuthResponse>('POST', '/v1/auth/login', { email: f.email, password: f.password, code: f.code || undefined, remember: f.remember === 'on', device: deviceName() });
+      deviceToken.set(r.deviceToken);
       useAuth.getState().setSession({ token: r.token, workspace: r.workspace, role: r.role, email: f.email.toLowerCase() });
     } catch (err) {
       if ((err as ApiError).data?.mfaRequired) setMfa(true);
@@ -107,6 +109,12 @@ export default function Login() {
               <input className="input code" id="code" name="code" inputMode="numeric" autoComplete="one-time-code" autoFocus required />
               <p className="mt-1 text-[12px] text-ink-3">El de tu app de verificación, o uno de tus códigos de recuperación.</p>
             </div>
+          )}
+          {mode === 'login' && (
+            <label className="flex items-center gap-2 text-[14px] text-ink-2">
+              <input type="checkbox" name="remember" className="size-4 accent-[var(--c-cobalt)]" defaultChecked={matchMedia('(display-mode: standalone)').matches} />
+              Mantener la sesión iniciada en este dispositivo (30 días)
+            </label>
           )}
           <button className="btn btn-primary w-full h-10" disabled={busy || mode === 'loading'}>
             {mode === 'bootstrap' ? 'Crear espacio y entrar' : 'Entrar'}

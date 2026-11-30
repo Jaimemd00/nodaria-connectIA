@@ -1,4 +1,4 @@
-import { Activity, Bot, Building2, KeyRound, LayoutDashboard, Server, ServerCog, ShieldCheck, UserRound, Workflow, type LucideIcon } from 'lucide-react';
+import { Activity, Bell, Bot, Building2, Globe, KeyRound, LayoutDashboard, Radio, Server, ServerCog, ShieldCheck, UserRound, Workflow, type LucideIcon } from 'lucide-react';
 
 export type NavItem = { key: string; label: string; short: string; icon: LucideIcon };
 export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
@@ -6,6 +6,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     title: 'Operación',
     items: [
       { key: 'panel', label: 'Panel', short: 'Panel', icon: LayoutDashboard },
+      { key: 'avisos', label: 'Avisos', short: 'Avisos', icon: Bell },
       { key: 'workflows', label: 'Workflows', short: 'Workflows', icon: Workflow },
       { key: 'agentes', label: 'Agentes IA', short: 'Agentes', icon: Bot },
       { key: 'ejecuciones', label: 'Ejecuciones', short: 'En vivo', icon: Activity },
@@ -13,7 +14,11 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   },
   {
     title: 'Clientes',
-    items: [{ key: 'instancias', label: 'Clientes n8n', short: 'Clientes', icon: ServerCog }],
+    items: [
+      { key: 'instancias', label: 'Clientes n8n', short: 'Clientes', icon: ServerCog },
+      { key: 'monitores', label: 'Webs y APIs', short: 'Webs', icon: Globe },
+      { key: 'senales', label: 'Señales', short: 'Señales', icon: Radio },
+    ],
   },
   {
     title: 'Control',
@@ -33,4 +38,4 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
 ];
 export const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 /** Las cuatro secciones fijas de la barra inferior del móvil; el resto vive en «Más». */
-export const MOBILE_TABS = ['panel', 'workflows', 'ejecuciones', 'instancias'];
+export const MOBILE_TABS = ['panel', 'avisos', 'ejecuciones', 'workflows'];

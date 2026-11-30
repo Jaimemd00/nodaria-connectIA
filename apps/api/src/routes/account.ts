@@ -95,6 +95,7 @@ export default async function accountRoutes(app: FastifyInstance, deps: Deps) {
     const { hash } = await shield.hashPassword(body.next);
     // Cambiar la contraseña cierra las demás sesiones; esta recibe un token nuevo.
     await db.query("UPDATE users SET password_hash = $2, sessions_valid_after = date_trunc('second', now()) WHERE id = $1", [req.user.id, hash]);
+    await db.query('DELETE FROM device_sessions WHERE user_id = $1', [req.user.id]);
     await revoke(req.user.jti, req.user.exp);
     await shield.audit(req.user.workspaceId, req.user.id, 'user.password_changed', `user:${req.user.id}`);
     return shield.issueSession(req.user.id, req.user.workspaceId, req.user.role, req.user.email);
@@ -143,14 +144,31 @@ export default async function accountRoutes(app: FastifyInstance, deps: Deps) {
 
   // ----- sesiones -----
   app.post('/v1/auth/logout', { preHandler: auth }, async (req) => {
+    const { deviceToken } = z.object({ deviceToken: z.string().max(100).optional() }).parse(req.body ?? {});
     await revoke(req.user.jti, req.user.exp);
+    if (deviceToken) await db.query('DELETE FROM device_sessions WHERE token_hash = $1 AND user_id = $2', [sha256(deviceToken), req.user.id]);
     return { ok: true };
   });
 
   app.post('/v1/me/sessions/revoke-all', { preHandler: auth }, async (req) => {
     await db.query("UPDATE users SET sessions_valid_after = date_trunc('second', now()) WHERE id = $1", [req.user.id]);
+    await db.query('DELETE FROM device_sessions WHERE user_id = $1', [req.user.id]);
     await revoke(req.user.jti, req.user.exp);
     await shield.audit(req.user.workspaceId, req.user.id, 'user.sessions_revoked', `user:${req.user.id}`);
+    return { ok: true };
+  });
+
+  app.get('/v1/me/devices', { preHandler: auth }, async (req) => {
+    const { rows } = await db.query(
+      'SELECT id, name, created_at, last_used_at, expires_at FROM device_sessions WHERE user_id = $1 AND expires_at > now() ORDER BY last_used_at DESC',
+      [req.user.id],
+    );
+    return { devices: rows };
+  });
+
+  app.delete('/v1/me/devices/:id', { preHandler: auth }, async (req) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    await db.query('DELETE FROM device_sessions WHERE id = $1 AND user_id = $2', [id, req.user.id]);
     return { ok: true };
   });
 

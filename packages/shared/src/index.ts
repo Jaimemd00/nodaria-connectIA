@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { InstanceStatus } from './n8n';
 
 export * from './n8n';
+export * from './ops';
 
 // ---------- roles ----------
 export const ROLES = ['viewer', 'operator', 'editor', 'admin', 'owner'] as const;
@@ -54,7 +55,10 @@ export type LiveEvent =
       isNew: boolean;
       at: string;
     }
-  | { type: 'server.health'; serverId: string; status: 'online' | 'offline' | 'unknown'; latencyMs?: number; at: string };
+  | { type: 'server.health'; serverId: string; status: 'online' | 'offline' | 'unknown'; latencyMs?: number; at: string }
+  | { type: 'monitor.updated'; monitorId: string; client: string; status: string; latencyMs: number | null; changed: boolean; error: string | null; at: string }
+  | { type: 'signal.received'; sourceId: string; client: string; event: string; value: number | null; at: string }
+  | { type: 'incident.updated'; incidentId: string; status: 'open' | 'acknowledged' | 'resolved'; severity: string; title: string; client: string | null; at: string };
 
 // ---------- servidores MCP ----------
 export const TOOL_RISKS = ['read', 'write', 'destructive', 'unknown'] as const;

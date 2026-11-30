@@ -1,8 +1,9 @@
-import { KeyRound, LogOut, Moon, ShieldCheck, Smartphone, Sun } from 'lucide-react';
+import { BellOff, BellRing, KeyRound, LogOut, Moon, ShieldCheck, Smartphone, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { renderSVG } from 'uqr';
 import { Notice, PageHeader } from '../components/ui';
 import { api, logout, useAuth, type Me } from '../lib/api';
+import { disablePush, enablePush, pushState, type PushState } from '../lib/push';
 import { ROLE_LABEL, ago } from '../lib/format';
 import { useTheme } from '../lib/theme';
 
@@ -143,6 +144,12 @@ export default function Profile() {
           </form>
         </Section>
 
+        <Section title="Notificaciones" description="Recibe en este dispositivo los avisos de incidencias y, más adelante, las peticiones de aprobación.">
+          <PushToggle />
+        </Section>
+
+        <Devices />
+
         <Section title="Apariencia">
           <button className="btn btn-line" onClick={toggleTheme}>
             {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
@@ -269,6 +276,84 @@ function TwoFactor({ me, onChange, setMsg }: { me: Me; onChange: () => void; set
           <Smartphone className="size-4" /> Activar verificación en dos pasos
         </button>
       )}
+    </Section>
+  );
+}
+
+const PUSH_TEXT: Record<PushState, string> = {
+  on: 'Activadas en este dispositivo',
+  off: 'Desactivadas en este dispositivo',
+  denied: 'El navegador las tiene bloqueadas: permítelas en los ajustes del sitio',
+  unsupported: 'Este navegador no admite notificaciones',
+  'ios-install': 'En iPhone: pulsa Compartir → «Añadir a pantalla de inicio» y abre Connect IA desde ahí',
+};
+
+export function PushToggle() {
+  const [state, setState] = useState<PushState | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    pushState().then(setState);
+  }, []);
+  const run = async (fn: () => Promise<PushState>) => {
+    setErr('');
+    try {
+      setState(await fn());
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  if (!state) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {state === 'off' && (
+        <button className="btn btn-cobalt" onClick={() => run(enablePush)}>
+          <BellRing className="size-4" /> Activar avisos aquí
+        </button>
+      )}
+      {state === 'on' && (
+        <>
+          <button className="btn btn-line" onClick={() => api('POST', '/v1/push/test').catch((e) => setErr(e.message))}>Enviar prueba</button>
+          <button className="btn btn-ghost" onClick={() => run(disablePush)}>
+            <BellOff className="size-4" /> Desactivar
+          </button>
+        </>
+      )}
+      <span className={`text-[14px] ${state === 'on' ? 'text-ok' : 'text-ink-2'}`}>{PUSH_TEXT[state]}</span>
+      {err && <span className="text-[14px] text-err">{err}</span>}
+    </div>
+  );
+}
+
+function Devices() {
+  const [list, setList] = useState<{ id: string; name: string; last_used_at: string; created_at: string }[] | null>(null);
+  const load = () => api<{ devices: NonNullable<typeof list> }>('GET', '/v1/me/devices').then((r) => setList(r.devices));
+  useEffect(() => {
+    load().catch(() => setList([]));
+  }, []);
+  if (!list?.length) return null;
+  return (
+    <Section title="Dispositivos con la sesión guardada" description="Entran sin contraseña durante 30 días. Quita los que ya no uses.">
+      <ul className="divide-y divide-line">
+        {list.map((d) => (
+          <li key={d.id} className="flex items-center gap-3 py-2.5">
+            <Smartphone className="size-5 text-ink-3" />
+            <div className="flex-1 min-w-0">
+              <div className="truncate">{d.name}</div>
+              <div className="text-[13px] text-ink-3">Usado {ago(d.last_used_at)}</div>
+            </div>
+            <button
+              className="btn btn-ghost px-2 hover:text-err"
+              aria-label={`Quitar ${d.name}`}
+              onClick={async () => {
+                await api('DELETE', `/v1/me/devices/${d.id}`);
+                load();
+              }}
+            >
+              <Trash2 className="size-4" />
+            </button>
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }

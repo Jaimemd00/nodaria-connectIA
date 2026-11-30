@@ -7,6 +7,10 @@ import { McpGateway } from './mcp/gateway.js';
 import { N8nAccess } from './n8n/access.js';
 import { N8nSync } from './n8n/sync.js';
 import { ShieldClient } from './shield.js';
+import { AlertEngine } from './ops/alerts.js';
+import { MonitorRunner } from './ops/monitors.js';
+import { Notifier } from './ops/notifier.js';
+import { PushService } from './ops/push.js';
 
 const config = loadConfig();
 const db = createPool(config.DATABASE_URL);
@@ -20,7 +24,14 @@ const n8nAccess = new N8nAccess(db, shield);
 // El logger real se asigna tras crear la app; hasta entonces, consola.
 const n8nSync = new N8nSync(db, n8nAccess, bus, console as unknown as import("fastify").FastifyBaseLogger, config.N8N_SYNC_INTERVAL_MS, config.N8N_WORKFLOWS_SYNC_MS);
 
-const app = await buildApp({ config, db, shield, verifier, bus, gateway, n8nAccess, n8nSync });
+const log = console as unknown as import('fastify').FastifyBaseLogger;
+const push = new PushService(db, config.VAPID_SUBJECT, log);
+await push.init();
+const notifier = new Notifier(db, shield, push, config.PUBLIC_URL, log);
+const alerts = new AlertEngine(db, bus, notifier, log);
+const monitors = new MonitorRunner(db, bus, log, config.ALLOW_PRIVATE_MONITORS);
+
+const app = await buildApp({ config, db, shield, verifier, bus, gateway, n8nAccess, n8nSync, push, notifier, alerts, monitors });
 
 // Salud de servidores MCP (sin secretos: solo comprueba que el endpoint responde).
 const mcpHealth = setInterval(async () => {
@@ -41,10 +52,14 @@ const mcpHealth = setInterval(async () => {
 
 await app.listen({ port: config.API_PORT, host: config.API_HOST });
 n8nSync.start();
+alerts.start();
+monitors.start();
 
 const shutdown = async () => {
   clearInterval(mcpHealth);
   n8nSync.stop();
+  alerts.stop();
+  monitors.stop();
   await app.close();
   await db.end();
   process.exit(0);

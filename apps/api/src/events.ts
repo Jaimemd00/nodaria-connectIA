@@ -14,6 +14,13 @@ export class EventBus {
 
   publish(workspaceId: string, event: LiveEvent): void {
     this.emitter.emit(`ws:${workspaceId}`, event);
+    this.emitter.emit('*', workspaceId, event);
+  }
+
+  /** Escucha los eventos de todos los workspaces (motor de avisos). */
+  onAny(fn: (workspaceId: string, e: LiveEvent) => void): () => void {
+    this.emitter.on('*', fn);
+    return () => this.emitter.off('*', fn);
   }
 
   subscribe(workspaceId: string, fn: (e: LiveEvent) => void): () => void {

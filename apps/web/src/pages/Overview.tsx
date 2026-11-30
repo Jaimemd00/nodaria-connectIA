@@ -6,7 +6,21 @@ import { onLive } from '../lib/live';
 import { go } from '../lib/router';
 
 interface Overview {
-  totals: { instances: number; instances_online: number; workflows: number; active_workflows: number; agents: number; executions_24h: number; errors_24h: number; running: number };
+  totals: {
+    instances: number;
+    instances_online: number;
+    workflows: number;
+    active_workflows: number;
+    agents: number;
+    executions_24h: number;
+    errors_24h: number;
+    running: number;
+    monitors: number;
+    monitors_up: number;
+    incidents_open: number;
+    incidents_critical: number;
+    signals_24h: number;
+  };
   failures: { instance_id: string; client: string; id: string; workflow_id: string; workflow_name: string; status: string; started_at: string }[];
   hourly: { hour_ms: string; ok: number; error: number }[];
 }
@@ -28,7 +42,7 @@ export default function OverviewPage() {
     load();
     let t: number | undefined;
     const off = onLive((e) => {
-      if (e.type === 'execution.updated' || e.type === 'instance.health') {
+      if (e.type === 'execution.updated' || e.type === 'instance.health' || e.type === 'incident.updated' || (e.type === 'monitor.updated' && e.changed)) {
         clearTimeout(t);
         t = window.setTimeout(load, 400);
       }
@@ -54,6 +68,39 @@ export default function OverviewPage() {
       <PageHeader title="Panel" description={summary || 'El estado de los n8n de tus clientes, en un vistazo.'} />
       <div className="px-5 md:px-10 space-y-8">
         {error && <Notice>{error}</Notice>}
+
+        {t && (
+          <section aria-label="Estado general" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <Tile
+              href="#/avisos"
+              label="Incidencias abiertas"
+              value={t.incidents_open}
+              tone={t.incidents_critical ? 'err' : t.incidents_open ? 'wait' : 'ok'}
+              note={t.incidents_open ? (t.incidents_critical ? `${t.incidents_critical} ${t.incidents_critical === 1 ? 'crítica' : 'críticas'}` : 'Ninguna crítica') : 'Todo en orden'}
+            />
+            <Tile
+              href="#/monitores"
+              label="Webs y APIs funcionando"
+              value={t.monitors ? `${t.monitors_up}/${t.monitors}` : '—'}
+              tone={t.monitors && t.monitors_up < t.monitors ? 'err' : 'ok'}
+              note={t.monitors ? (t.monitors_up < t.monitors ? `${t.monitors - t.monitors_up} ${t.monitors - t.monitors_up === 1 ? 'caída' : 'caídas'}` : 'Todas responden') : 'Añade la primera'}
+            />
+            <Tile
+              href="#/instancias"
+              label="n8n conectados"
+              value={`${t.instances_online}/${t.instances}`}
+              tone={t.instances && t.instances_online < t.instances ? 'err' : 'ok'}
+              note={`${t.active_workflows} workflows activos`}
+            />
+            <Tile
+              href="#/senales"
+              label="Señales en 24 h"
+              value={t.signals_24h.toLocaleString('es-ES')}
+              tone="none"
+              note={`${t.executions_24h} ejecuciones${t.errors_24h ? ` · ${t.errors_24h} con error` : ''}`}
+            />
+          </section>
+        )}
 
         <section>
           <div className="flex items-end justify-between mb-3">
@@ -172,5 +219,17 @@ function Activity({ hourly }: { hourly: Overview['hourly'] }) {
         <span>ahora</span>
       </figcaption>
     </figure>
+  );
+}
+
+function Tile({ href, label, value, note, tone }: { href: string; label: string; value: number | string; note: string; tone: 'ok' | 'err' | 'wait' | 'none' }) {
+  const bar = { ok: 'bg-ok', err: 'bg-err', wait: 'bg-wait', none: 'bg-line' }[tone];
+  return (
+    <a href={href} className="panel p-4 relative overflow-hidden hover:border-ink-3">
+      <span className={`absolute left-0 top-0 bottom-0 w-1 ${bar}`} aria-hidden="true" />
+      <div className="text-[13px] text-ink-2">{label}</div>
+      <div className="mt-1 text-[28px] font-semibold tabular-nums leading-none">{value}</div>
+      <div className={`mt-2 text-[13px] ${tone === 'err' ? 'text-err' : 'text-ink-3'}`}>{note}</div>
+    </a>
   );
 }

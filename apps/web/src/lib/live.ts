@@ -1,16 +1,24 @@
 /** Conexión en vivo: WebSocket autenticado con reconexión automática y suscriptores. */
 import type { LiveEvent } from '@nodaria/connect-shared';
 import { create } from 'zustand';
-import { useAuth } from './api';
+import { api, useAuth } from './api';
 
 type Listener = (e: LiveEvent) => void;
 
 interface LiveState {
   connected: boolean;
+  /** Incidencias sin resolver (para el globo de «Avisos»). */
+  openIncidents: number;
   serverHealth: Record<string, { status: string; latencyMs?: number }>;
 }
 
-export const useLive = create<LiveState>(() => ({ connected: false, serverHealth: {} }));
+export const useLive = create<LiveState>(() => ({ connected: false, openIncidents: 0, serverHealth: {} }));
+
+export function refreshIncidentCount() {
+  api<{ open: number }>('GET', '/v1/incidents?limit=1')
+    .then((r) => useLive.setState({ openIncidents: r.open }))
+    .catch(() => {});
+}
 
 const listeners = new Set<Listener>();
 let socket: WebSocket | null = null;
@@ -35,8 +43,10 @@ function connect() {
     if (e.type === 'hello') {
       retry = 0;
       useLive.setState({ connected: true });
+      refreshIncidentCount();
       return;
     }
+    if (e.type === 'incident.updated') refreshIncidentCount();
     if (e.type === 'server.health') {
       useLive.setState((s) => ({ serverHealth: { ...s.serverHealth, [e.serverId]: { status: e.status, latencyMs: e.latencyMs } } }));
     }
