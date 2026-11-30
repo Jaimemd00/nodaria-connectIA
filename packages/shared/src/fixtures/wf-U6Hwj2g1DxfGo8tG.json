@@ -1,0 +1,166 @@
+{
+ "id": "U6Hwj2g1DxfGo8tG",
+ "name": "Everest · Clasificador de leads hipotecarios",
+ "active": false,
+ "nodes": [
+  {
+   "id": "lead-recibido",
+   "name": "Lead recibido",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    300
+   ],
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "everest-lead",
+    "responseMode": "onReceived",
+    "options": {}
+   },
+   "webhookId": "everest-lead"
+  },
+  {
+   "id": "agente-clasificador",
+   "name": "Agente clasificador",
+   "type": "@n8n/n8n-nodes-langchain.agent",
+   "typeVersion": 2,
+   "position": [
+    300,
+    300
+   ],
+   "parameters": {
+    "promptType": "define",
+    "text": "={{ $json.body.mensaje }}",
+    "options": {
+     "systemMessage": "Clasifica el lead hipotecario y usa las herramientas para crear el ticket."
+    }
+   }
+  },
+  {
+   "id": "modelo-claude",
+   "name": "Modelo Claude",
+   "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+   "typeVersion": 1.3,
+   "position": [
+    200,
+    520
+   ],
+   "parameters": {
+    "model": {
+     "__rl": true,
+     "mode": "list",
+     "value": "claude-sonnet-5-5"
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "memoria",
+   "name": "Memoria",
+   "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+   "typeVersion": 1.3,
+   "position": [
+    340,
+    520
+   ],
+   "parameters": {}
+  },
+  {
+   "id": "herramientas-nodaria-(mcp)",
+   "name": "Herramientas Nodaria (MCP)",
+   "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+   "typeVersion": 1.1,
+   "position": [
+    480,
+    520
+   ],
+   "parameters": {
+    "endpointUrl": "http://127.0.0.1:4200/mcp",
+    "include": "all"
+   }
+  },
+  {
+   "id": "guardar-en-crm",
+   "name": "Guardar en CRM",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    640,
+    300
+   ],
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "a0",
+       "name": "resultado",
+       "value": "={{ $json.output }}",
+       "type": "string"
+      }
+     ]
+    },
+    "options": {}
+   }
+  }
+ ],
+ "connections": {
+  "Lead recibido": {
+   "main": [
+    [
+     {
+      "node": "Agente clasificador",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Agente clasificador": {
+   "main": [
+    [
+     {
+      "node": "Guardar en CRM",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Modelo Claude": {
+   "ai_languageModel": [
+    [
+     {
+      "node": "Agente clasificador",
+      "type": "ai_languageModel",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Memoria": {
+   "ai_memory": [
+    [
+     {
+      "node": "Agente clasificador",
+      "type": "ai_memory",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Herramientas Nodaria (MCP)": {
+   "ai_tool": [
+    [
+     {
+      "node": "Agente clasificador",
+      "type": "ai_tool",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "tags": [],
+ "updatedAt": "2026-11-30T11:07:01.888Z"
+}

@@ -1,22 +1,30 @@
-import { KeyRound, LogOut, Moon, Server, ShieldCheck, Sun, Workflow } from 'lucide-react';
+import { Activity, Bot, KeyRound, LayoutDashboard, LogOut, Moon, Server, ServerCog, ShieldCheck, Sun, Workflow } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Logo } from './components/Logo';
 import { startSessionRefresh, useAuth } from './lib/api';
 import { ROLE_LABEL } from './lib/format';
 import { startLive, useLive } from './lib/live';
 import { go, useRoute } from './lib/router';
-import FlowEditor from './pages/FlowEditor';
-import Flows from './pages/Flows';
+import Agents from './pages/Agents';
+import Executions from './pages/Executions';
+import Instances from './pages/Instances';
 import Login from './pages/Login';
+import Overview from './pages/Overview';
 import Secrets from './pages/Secrets';
 import Security from './pages/Security';
 import Servers from './pages/Servers';
+import WorkflowView from './pages/WorkflowView';
+import Workflows from './pages/Workflows';
 
 const NAV = [
-  { key: 'flujos', label: 'Flujos', icon: Workflow },
-  { key: 'servidores', label: 'Servidores MCP', icon: Server },
-  { key: 'secretos', label: 'Secretos', icon: KeyRound },
-  { key: 'seguridad', label: 'Seguridad', icon: ShieldCheck },
+  { key: 'panel', label: 'Panel', short: 'Panel', icon: LayoutDashboard, mobile: true },
+  { key: 'workflows', label: 'Workflows', short: 'Workflows', icon: Workflow, mobile: true },
+  { key: 'agentes', label: 'Agentes IA', short: 'Agentes', icon: Bot, mobile: true },
+  { key: 'ejecuciones', label: 'Ejecuciones', short: 'En vivo', icon: Activity, mobile: true },
+  { key: 'instancias', label: 'Clientes n8n', short: 'Clientes', icon: ServerCog, mobile: true },
+  { key: 'servidores', label: 'Servidores MCP', short: 'MCP', icon: Server, mobile: false },
+  { key: 'secretos', label: 'Secretos', short: 'Secretos', icon: KeyRound, mobile: false },
+  { key: 'seguridad', label: 'Seguridad', short: 'Seguridad', icon: ShieldCheck, mobile: false },
 ] as const;
 
 export default function App() {
@@ -36,7 +44,7 @@ export default function App() {
 }
 
 function Shell() {
-  const [section, id] = useRoute();
+  const [section, a, b] = useRoute();
   const session = useAuth((s) => s.session)!;
   const connected = useLive((s) => s.connected);
   const [theme, setTheme] = useState(document.documentElement.dataset.theme ?? 'light');
@@ -46,7 +54,7 @@ function Shell() {
     localStorage.setItem('connect.theme', next);
     setTheme(next);
   };
-  const editing = section === 'flujos' && id;
+  const editing = section === 'workflows' && a && b;
 
   return (
     <div className="flex h-full flex-col md:flex-row">
@@ -96,8 +104,12 @@ function Shell() {
       </aside>
 
       <main className={`flex-1 min-h-0 min-w-0 ${editing ? '' : 'overflow-y-auto'}`}>
-        {section === 'flujos' && !id && <Flows />}
-        {editing && <FlowEditor id={id} key={id} />}
+        {section === 'panel' && <Overview />}
+        {section === 'workflows' && !editing && <Workflows key={location.hash} />}
+        {editing && <WorkflowView instanceId={a} workflowId={b} key={`${a}/${b}/${location.hash.split('?')[1] ?? ''}`} />}
+        {section === 'agentes' && <Agents />}
+        {section === 'ejecuciones' && <Executions />}
+        {section === 'instancias' && <Instances />}
         {section === 'servidores' && <Servers />}
         {section === 'secretos' && <Secrets />}
         {section === 'seguridad' && <Security />}
@@ -105,7 +117,7 @@ function Shell() {
 
       {/* barra inferior en móvil */}
       <nav className="md:hidden flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]" aria-label="Principal">
-        {NAV.map(({ key, label, icon: Icon }) => (
+        {NAV.filter((n) => n.mobile).map(({ key, short, icon: Icon }) => (
           <button
             key={key}
             onClick={() => go(key)}
@@ -113,7 +125,7 @@ function Shell() {
             className={`flex-1 flex flex-col items-center gap-0.5 py-2 text-[11px] ${section === key ? 'text-cobalt' : 'text-ink-3'}`}
           >
             <Icon className="size-5" strokeWidth={1.8} />
-            {label.replace(' MCP', '')}
+            {short}
           </button>
         ))}
       </nav>

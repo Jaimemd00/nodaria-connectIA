@@ -1,0 +1,164 @@
+{
+ "id": "jyQKdms6Jq5cwtPN",
+ "name": "Globo · Aviso de pedidos nuevos",
+ "active": true,
+ "nodes": [
+  {
+   "id": "pedido-recibido",
+   "name": "Pedido recibido",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    300
+   ],
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "globo-pedido",
+    "responseMode": "onReceived",
+    "options": {}
+   },
+   "webhookId": "globo-pedido"
+  },
+  {
+   "id": "preparar-datos",
+   "name": "Preparar datos",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    260,
+    300
+   ],
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "a0",
+       "name": "cliente",
+       "value": "={{ $json.body.cliente }}",
+       "type": "string"
+      },
+      {
+       "id": "a1",
+       "name": "importe",
+       "value": "={{ $json.body.importe }}",
+       "type": "string"
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "¿pedido-grande?",
+   "name": "¿Pedido grande?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    520,
+    300
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "c1",
+       "leftValue": "={{ Number($json.importe) }}",
+       "rightValue": 100,
+       "operator": {
+        "type": "number",
+        "operation": "gt"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "avisar-a-tienda",
+   "name": "Avisar a tienda",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    780,
+    200
+   ],
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "a0",
+       "name": "mensaje",
+       "value": "=Pedido grande de {{ $json.cliente }}: {{ $json.importe }} €",
+       "type": "string"
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "sin-aviso",
+   "name": "Sin aviso",
+   "type": "n8n-nodes-base.noOp",
+   "typeVersion": 1,
+   "position": [
+    780,
+    400
+   ],
+   "parameters": {}
+  }
+ ],
+ "connections": {
+  "Pedido recibido": {
+   "main": [
+    [
+     {
+      "node": "Preparar datos",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Preparar datos": {
+   "main": [
+    [
+     {
+      "node": "¿Pedido grande?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "¿Pedido grande?": {
+   "main": [
+    [
+     {
+      "node": "Avisar a tienda",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Sin aviso",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "tags": [],
+ "updatedAt": "2026-11-30T11:07:00.778Z"
+}

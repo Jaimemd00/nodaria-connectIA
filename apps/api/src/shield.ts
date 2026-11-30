@@ -21,6 +21,7 @@ export interface PermitRequest {
   agent_id?: string | null;
   secret_names?: string[];
   approved_by?: string | null;
+  quiet?: boolean;
 }
 
 export class ShieldClient {

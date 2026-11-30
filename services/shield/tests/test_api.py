@@ -76,3 +76,16 @@ def test_sessions_and_passwords(client: TestClient):
     tok = client.post("/v1/sessions/issue", json={"sub": "u1", "workspace_id": "ws", "role": "admin", "email": "a@b.es"}).json()["token"]
     v = client.post("/v1/sessions/verify", json={"token": tok}).json()
     assert v["valid"] and v["claims"]["role"] == "admin"
+
+
+def test_quiet_reads_are_not_audited_but_writes_are(client: TestClient):
+    ws = "ws-q"
+    base = {"workspace_id": ws, "actor": "system:sync", "server_id": "inst", "args": {}, "quiet": True}
+    r = client.post("/v1/permits/request", json={**base, "tool": "n8n:sync", "risk": "read"}).json()
+    assert r["decision"] == "allow"
+    client.post("/v1/permits/redeem", json={"permit": r["permit"], "server_id": "inst", "tool": "n8n:sync", "args": {}})
+    assert client.get("/v1/audit", params={"workspace_id": ws}).json()["events"] == []
+    # "quiet" no vale para escrituras: se anotan siempre
+    client.post("/v1/permits/request", json={**base, "tool": "n8n:deactivate", "risk": "write"})
+    actions = [e["action"] for e in client.get("/v1/audit", params={"workspace_id": ws}).json()["events"]]
+    assert actions == ["permit.ask"]

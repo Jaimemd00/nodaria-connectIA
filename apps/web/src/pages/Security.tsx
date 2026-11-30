@@ -33,6 +33,24 @@ const ACTION_LABEL: Record<string, string> = {
   'policy.updated': 'Políticas actualizadas',
   'workspace.bootstrapped': 'Espacio creado',
   'key.rotated': 'Clave rotada',
+  'n8n.instance.connected': 'n8n conectado',
+  'n8n.instance.removed': 'n8n desconectado',
+};
+
+/** Las acciones sobre n8n llegan como permisos sobre "n8n:<operación>": se nombran por la operación. */
+const N8N_OP_LABEL: Record<string, string> = {
+  'n8n:workflow.activate': 'activar workflow',
+  'n8n:workflow.deactivate': 'desactivar workflow',
+  'n8n:execution.retry': 'reintentar ejecución',
+  'n8n:execution.stop': 'parar ejecución',
+  'n8n:execution.read': 'ver ejecución',
+  'n8n:connect': 'conectar',
+  'n8n:sync': 'sincronizar',
+};
+const describe = (e: AuditEvent) => {
+  const base = ACTION_LABEL[e.action] ?? e.action;
+  const op = Object.keys(N8N_OP_LABEL).find((k) => e.object.endsWith(`/${k}`));
+  return op ? `${base}: ${N8N_OP_LABEL[op]}` : base;
 };
 
 const DECISION_LABEL = { allow: 'Permitir', ask: 'Pedir aprobación', deny: 'Denegar' };
@@ -94,7 +112,7 @@ export default function Security() {
     <div className="pb-10">
       <PageHeader
         title="Seguridad"
-        description="Decide qué herramientas se usan sin preguntar y revisa todo lo que ha pasado. Sin regla, las de lectura se permiten y las demás piden aprobación."
+        description="Decide qué acciones se permiten sin preguntar, sobre n8n y sobre servidores MCP, y revisa todo lo que ha pasado. Sin regla, las lecturas se permiten y lo demás pide aprobación de un administrador."
       />
       <div className="px-5 md:px-10 space-y-8">
         {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
@@ -176,10 +194,10 @@ export default function Security() {
                     <tr key={e.seq}>
                       <td className="whitespace-nowrap text-ink-2 tabular-nums">{dateTime(e.ts)}</td>
                       <td className={e.action === 'permit.deny' || e.action.endsWith('rejected') ? 'text-err' : e.action === 'permit.ask' ? 'text-wait' : ''}>
-                        {ACTION_LABEL[e.action] ?? e.action}
+                        {describe(e)}
                       </td>
                       <td className="hidden md:table-cell code text-ink-2 max-w-[280px] truncate" title={e.object}>
-                        {String(e.data.tool ?? e.data.name ?? e.data.email ?? e.object.split(':')[0])}
+                        {String(e.data.client ?? e.data.name ?? e.data.email ?? (typeof e.data.tool === 'string' && !e.data.tool.startsWith('n8n:') ? e.data.tool : e.object.split(':')[0]))}
                       </td>
                       <td className="hidden lg:table-cell text-[13px] text-ink-3 max-w-[380px] truncate">
                         {Object.entries(e.data).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', ')}

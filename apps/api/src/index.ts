@@ -2,9 +2,10 @@ import { buildApp } from './app.js';
 import { SessionVerifier } from './auth.js';
 import { loadConfig } from './config.js';
 import { createPool, migrate } from './db.js';
-import { Engine } from './engine/engine.js';
 import { EventBus, now } from './events.js';
 import { McpGateway } from './mcp/gateway.js';
+import { N8nAccess } from './n8n/access.js';
+import { N8nSync } from './n8n/sync.js';
 import { ShieldClient } from './shield.js';
 
 const config = loadConfig();
@@ -14,16 +15,18 @@ await migrate(db);
 const shield = new ShieldClient(config.SHIELD_URL, config.SHIELD_SERVICE_TOKEN);
 const bus = new EventBus();
 const gateway = new McpGateway(db, shield);
-const engine = new Engine(db, gateway, bus, shield, config);
 const verifier = new SessionVerifier(config.SHIELD_URL);
+const n8nAccess = new N8nAccess(db, shield);
+// El logger real se asigna tras crear la app; hasta entonces, consola.
+const n8nSync = new N8nSync(db, n8nAccess, bus, console as unknown as import("fastify").FastifyBaseLogger, config.N8N_SYNC_INTERVAL_MS, config.N8N_WORKFLOWS_SYNC_MS);
 
-const app = await buildApp({ config, db, shield, verifier, bus, gateway, engine });
+const app = await buildApp({ config, db, shield, verifier, bus, gateway, n8nAccess, n8nSync });
 
-// Salud de servidores MCP en vivo (sin secretos: solo comprueba que el endpoint responde).
-const healthLoop = setInterval(async () => {
+// Salud de servidores MCP (sin secretos: solo comprueba que el endpoint responde).
+const mcpHealth = setInterval(async () => {
   try {
-    const { rows } = await db.query<{ id: string; workspace_id: string; url: string; status: string }>(
-      "SELECT id, workspace_id, url, status FROM mcp_servers WHERE transport = 'http'",
+    const { rows } = await db.query<{ id: string; workspace_id: string; url: string }>(
+      "SELECT id, workspace_id, url FROM mcp_servers WHERE transport = 'http'",
     );
     for (const s of rows) {
       const r = await gateway.ping(s.url);
@@ -32,17 +35,19 @@ const healthLoop = setInterval(async () => {
       bus.publish(s.workspace_id, { type: 'server.health', serverId: s.id, status, latencyMs: r.ms, at: now() });
     }
   } catch (err) {
-    app.log.warn({ err }, 'health loop');
+    app.log.warn({ err }, 'mcp health');
   }
 }, config.HEALTH_INTERVAL_MS);
 
+await app.listen({ port: config.API_PORT, host: config.API_HOST });
+n8nSync.start();
+
 const shutdown = async () => {
-  clearInterval(healthLoop);
+  clearInterval(mcpHealth);
+  n8nSync.stop();
   await app.close();
   await db.end();
   process.exit(0);
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
-
-await app.listen({ port: config.API_PORT, host: config.API_HOST });

@@ -1,7 +1,7 @@
 import { BaseEdge, getBezierPath, type Edge, type EdgeProps } from '@xyflow/react';
 import { memo, useEffect, useRef } from 'react';
 
-export type PulseEdgeData = { pulse?: number; taken?: boolean };
+export type PulseEdgeData = { pulse?: number; taken?: boolean; ai?: boolean };
 export type PulseEdgeType = Edge<PulseEdgeData, 'pulse'>;
 
 const reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -21,6 +21,7 @@ function PulseEdgeImpl(props: EdgeProps<PulseEdgeType>) {
         style={{
           stroke: props.selected || taken ? 'var(--c-cobalt)' : 'var(--c-ink-3)',
           strokeWidth: taken ? 2.25 : 1.5,
+          strokeDasharray: props.data?.ai ? '5 4' : undefined,
           transition: 'stroke 300ms',
         }}
       />

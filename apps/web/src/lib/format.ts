@@ -34,3 +34,37 @@ export const ROLE_LABEL: Record<string, string> = {
   operator: 'Operador',
   viewer: 'Lector',
 };
+
+export const EXEC_LABEL: Record<string, string> = {
+  success: 'Correcta',
+  error: 'Con error',
+  crashed: 'Caída',
+  running: 'En curso',
+  waiting: 'Esperando',
+  new: 'En cola',
+  canceled: 'Cancelada',
+  unknown: 'Desconocido',
+};
+
+export const MODE_LABEL: Record<string, string> = {
+  webhook: 'Webhook',
+  trigger: 'Disparador',
+  manual: 'Manual',
+  retry: 'Reintento',
+  integrated: 'Desde otro workflow',
+  chat: 'Chat',
+  error: 'Por error',
+  cli: 'CLI',
+  internal: 'Interna',
+  evaluation: 'Evaluación',
+};
+
+export const INSTANCE_LABEL: Record<string, string> = {
+  online: 'Conectado',
+  offline: 'Sin respuesta',
+  unauthorized: 'Clave rechazada',
+  unknown: 'Sin comprobar',
+};
+
+export const duration = (ms: number | null | undefined) =>
+  ms == null ? '—' : ms < 1000 ? `${ms} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60000)} min ${Math.round((ms % 60000) / 1000)} s`;

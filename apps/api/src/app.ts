@@ -7,10 +7,10 @@ import { ZodError } from 'zod';
 import type { Deps } from './deps.js';
 import authRoutes from './routes/auth.js';
 import liveRoutes from './routes/live.js';
+import n8nRoutes from './routes/n8n.js';
 import secretRoutes from './routes/secrets.js';
 import securityRoutes from './routes/security.js';
 import serverRoutes from './routes/servers.js';
-import workflowRoutes from './routes/workflows.js';
 import { ShieldError } from './shield.js';
 
 export async function buildApp(deps: Deps) {
@@ -48,7 +48,7 @@ export async function buildApp(deps: Deps) {
     return { ok: shield === 'ok' && db === 'ok', shield, db };
   });
 
-  for (const routes of [authRoutes, secretRoutes, serverRoutes, workflowRoutes, securityRoutes, liveRoutes]) {
+  for (const routes of [authRoutes, secretRoutes, serverRoutes, n8nRoutes, securityRoutes, liveRoutes]) {
     await app.register(async (scope) => routes(scope, deps));
   }
   return app;

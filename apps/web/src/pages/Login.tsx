@@ -48,7 +48,7 @@ export default function Login() {
           <Logo className="size-10" />
           <div>
             <div className="text-[20px] font-semibold tracking-tight leading-tight">Nodaria Connect IA</div>
-            <div className="text-ink-2 text-[14px]">Tus agentes y servidores MCP, en un solo sitio</div>
+            <div className="text-ink-2 text-[14px]">Los n8n y agentes IA de tus clientes, en un solo sitio</div>
           </div>
         </div>
 

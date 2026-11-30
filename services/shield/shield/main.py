@@ -67,6 +67,8 @@ class PermitRequestIn(BaseModel):
     workflow_id: str | None = None
     secret_names: list[str] = Field(default_factory=list)
     approved_by: str | None = None
+    # Lecturas automáticas (sincronización): no se anotan en la auditoría. Solo vale para riesgo "read".
+    quiet: bool = False
 
 
 class PermitRedeemIn(BaseModel):
@@ -202,15 +204,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         detail = {"server": body.server_id, "tool": body.tool, "risk": body.risk, "run": body.run_id,
                   "step": body.step_id, "reason": result.reason, "approved_by": body.approved_by}
         obj = f"tool:{body.server_id}/{body.tool}"
+        quiet = body.quiet and body.risk == "read"
         if decision != "allow":
             audit.append(body.workspace_id, body.actor, f"permit.{decision}", obj, detail)
             return {"decision": decision, "reason": result.reason}
         permit, claims = tokens.issue_permit(
             workspace_id=body.workspace_id, actor=body.actor, run_id=body.run_id, step_id=body.step_id,
             server_id=body.server_id, tool=body.tool, args=body.args, secret_names=body.secret_names,
-            decision_reason=result.reason, approved_by=body.approved_by,
+            decision_reason=result.reason, approved_by=body.approved_by, quiet=quiet,
         )
-        audit.append(body.workspace_id, body.actor, "permit.issued", obj, {**detail, "jti": claims["jti"]})
+        if not quiet:
+            audit.append(body.workspace_id, body.actor, "permit.issued", obj, {**detail, "jti": claims["jti"]})
         return {"decision": "allow", "reason": result.reason, "permit": permit, "expires_at": claims["exp"]}
 
     @app.post("/v1/permits/redeem", dependencies=guarded)
@@ -228,8 +232,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 out[ref.name] = vault.decrypt(claims["ws"], ref.name, ref.ciphertext)
             except VaultError as exc:
                 raise HTTPException(status_code=403, detail=str(exc)) from exc
-        audit.append(claims["ws"], claims["sub"], "permit.redeemed", f"tool:{body.server_id}/{body.tool}",
-                     {"jti": claims["jti"], "secrets_used": sorted(out)})
+        if not claims.get("q"):
+            audit.append(claims["ws"], claims["sub"], "permit.redeemed", f"tool:{body.server_id}/{body.tool}",
+                         {"jti": claims["jti"], "secrets_used": sorted(out)})
         return {"ok": True, "workspace_id": claims["ws"], "secrets": out}
 
     # ----- auditoría -----

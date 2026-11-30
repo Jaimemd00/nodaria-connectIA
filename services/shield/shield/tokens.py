@@ -77,7 +77,7 @@ class TokenService:
     # ---------- permisos ----------
     def issue_permit(self, *, workspace_id: str, actor: str, run_id: str | None, step_id: str | None,
                      server_id: str, tool: str, args: Any, secret_names: list[str], decision_reason: str,
-                     approved_by: str | None = None) -> tuple[str, dict]:
+                     approved_by: str | None = None, quiet: bool = False) -> tuple[str, dict]:
         now = int(time.time())
         claims = {
             "iss": self.issuer,
@@ -92,6 +92,7 @@ class TokenService:
             "secrets": sorted(set(secret_names)),
             "why": decision_reason,
             "apr": approved_by,
+            "q": quiet,
             "iat": now,
             "exp": now + self.permit_ttl,
             "jti": secrets.token_hex(16),

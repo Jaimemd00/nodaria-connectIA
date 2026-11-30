@@ -7,10 +7,10 @@ const Env = z.object({
   SHIELD_URL: z.string().url().default('http://localhost:4100'),
   SHIELD_SERVICE_TOKEN: z.string().min(32, 'SHIELD_SERVICE_TOKEN debe tener al menos 32 caracteres'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
-  ANTHROPIC_API_KEY: z.string().optional(),
-  ANTHROPIC_MODEL: z.string().default('claude-sonnet-5-5'),
-  /** Tiempo mínimo por paso para que la animación en vivo se aprecie (ms). 0 en producción si se quiere. */
-  MIN_STEP_MS: z.coerce.number().default(350),
+  /** Cada cuánto se leen las ejecuciones de cada n8n (ms). */
+  N8N_SYNC_INTERVAL_MS: z.coerce.number().min(2000).default(5000),
+  /** Cada cuánto se releen los workflows de cada n8n (ms). */
+  N8N_WORKFLOWS_SYNC_MS: z.coerce.number().min(10000).default(60000),
   HEALTH_INTERVAL_MS: z.coerce.number().default(30000),
   LOG_LEVEL: z.string().default('info'),
 });

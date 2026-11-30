@@ -21,7 +21,7 @@ services:
       retries: 10
     networks: [backend]
 
-  # Reservado para F1 (colas BullMQ y pub/sub de eventos entre instancias).
+  # Reservado para escalar a varias instancias de la API (pub/sub de eventos en vivo).
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -57,9 +57,8 @@ services:
       SHIELD_URL: http://shield:4100
       SHIELD_SERVICE_TOKEN: ${SHIELD_SERVICE_TOKEN}
       CORS_ORIGIN: https://connect.nodariatech.es
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5-5}
-      MIN_STEP_MS: ${MIN_STEP_MS:-200}
+      N8N_SYNC_INTERVAL_MS: ${N8N_SYNC_INTERVAL_MS:-5000}
+      N8N_WORKFLOWS_SYNC_MS: ${N8N_WORKFLOWS_SYNC_MS:-60000}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

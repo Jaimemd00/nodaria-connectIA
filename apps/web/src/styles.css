@@ -29,6 +29,7 @@
   --c-kind-agent: #0f8a8a;
   --c-kind-condition: #b4570f;
   --c-kind-output: #5a6684;
+  --c-kind-model: #6d4fc2;
   color-scheme: light;
 }
 [data-theme='dark'] {
@@ -51,6 +52,7 @@
   --c-kind-agent: #33c2c2;
   --c-kind-condition: #e48a43;
   --c-kind-output: #95a1bd;
+  --c-kind-model: #a48cf0;
   color-scheme: dark;
 }
 
@@ -191,7 +193,18 @@ body {
     box-shadow: 0 0 0 6px color-mix(in srgb, var(--c-run) 22%, transparent);
   }
 }
+@keyframes fresh {
+  from {
+    background-color: color-mix(in srgb, var(--c-cobalt) 14%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  [class*='animate-[fresh'] {
+    animation: none !important;
+  }
   .edge-pulse,
   .node-running {
     animation: none;

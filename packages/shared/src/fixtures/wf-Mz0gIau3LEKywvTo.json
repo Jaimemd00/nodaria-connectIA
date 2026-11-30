@@ -1,0 +1,47 @@
+{
+ "id": "Mz0gIau3LEKywvTo",
+ "name": "Everest · Herramientas MCP para agentes",
+ "active": true,
+ "nodes": [
+  {
+   "id": "servidor-mcp-everest",
+   "name": "Servidor MCP Everest",
+   "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
+   "typeVersion": 2,
+   "position": [
+    0,
+    300
+   ],
+   "parameters": {
+    "path": "everest-tools"
+   },
+   "webhookId": "everest-tools"
+  },
+  {
+   "id": "calculadora",
+   "name": "Calculadora",
+   "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+   "typeVersion": 1,
+   "position": [
+    0,
+    500
+   ],
+   "parameters": {}
+  }
+ ],
+ "connections": {
+  "Calculadora": {
+   "ai_tool": [
+    [
+     {
+      "node": "Servidor MCP Everest",
+      "type": "ai_tool",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "tags": [],
+ "updatedAt": "2026-11-30T11:07:01.958Z"
+}

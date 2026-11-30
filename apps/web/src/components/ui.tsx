@@ -1,3 +1,4 @@
+import { EXEC_LABEL } from '../lib/format';
 import type { ReactNode } from 'react';
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
@@ -12,32 +13,35 @@ export function PageHeader({ title, description, actions }: { title: string; des
   );
 }
 
-export function StatusDot({ status }: { status: string }) {
-  const color =
-    status === 'online' || status === 'ok'
-      ? 'bg-ok'
-      : status === 'offline' || status === 'error'
-        ? 'bg-err'
-        : status === 'running'
-          ? 'bg-run'
-          : status === 'paused' || status === 'waiting'
-            ? 'bg-wait'
-            : 'bg-ink-3';
-  return <span className={`inline-block size-2 rounded-full ${color}`} aria-hidden="true" />;
+const DOT: Record<string, string> = {
+  online: 'bg-ok',
+  success: 'bg-ok',
+  ok: 'bg-ok',
+  offline: 'bg-err',
+  error: 'bg-err',
+  crashed: 'bg-err',
+  unauthorized: 'bg-err',
+  running: 'bg-run',
+  new: 'bg-run',
+  waiting: 'bg-wait',
+  paused: 'bg-wait',
+};
+
+export function StatusDot({ status, pulse = false }: { status: string; pulse?: boolean }) {
+  return (
+    <span className="relative inline-flex size-2 shrink-0" aria-hidden="true">
+      {pulse && status === 'running' && <span className="absolute inset-0 rounded-full bg-run animate-ping opacity-60 motion-reduce:hidden" />}
+      <span className={`relative inline-block size-2 rounded-full ${DOT[status] ?? 'bg-ink-3'}`} />
+    </span>
+  );
 }
 
-const RUN_LABEL: Record<string, string> = {
-  ok: 'Correcta',
-  error: 'Con error',
-  running: 'En curso',
-  paused: 'Esperando aprobación',
-};
-export function RunStatus({ status }: { status: string | null }) {
+export function ExecStatus({ status }: { status: string | null }) {
   if (!status) return <span className="text-ink-3">Sin ejecuciones</span>;
   return (
     <span className="inline-flex items-center gap-2">
-      <StatusDot status={status} />
-      {RUN_LABEL[status] ?? status}
+      <StatusDot status={status} pulse />
+      {EXEC_LABEL[status] ?? status}
     </span>
   );
 }
