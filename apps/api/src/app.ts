@@ -1,0 +1,55 @@
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import websocket from '@fastify/websocket';
+import Fastify, { type FastifyError } from 'fastify';
+import { ZodError } from 'zod';
+import type { Deps } from './deps.js';
+import authRoutes from './routes/auth.js';
+import liveRoutes from './routes/live.js';
+import secretRoutes from './routes/secrets.js';
+import securityRoutes from './routes/security.js';
+import serverRoutes from './routes/servers.js';
+import workflowRoutes from './routes/workflows.js';
+import { ShieldError } from './shield.js';
+
+export async function buildApp(deps: Deps) {
+  const app = Fastify({
+    logger: {
+      level: deps.config.LOG_LEVEL,
+      // Nunca registrar cabeceras de autenticación ni cuerpos (pueden llevar secretos).
+      redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-service-token"]'],
+    },
+    bodyLimit: 1_048_576,
+    trustProxy: true,
+  });
+
+  await app.register(helmet, { contentSecurityPolicy: false });
+  await app.register(cors, { origin: deps.config.CORS_ORIGIN.split(',').map((s) => s.trim()), credentials: false });
+  await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
+  await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
+
+  app.setErrorHandler((err: FastifyError | Error, req, reply) => {
+    if (err instanceof ZodError) {
+      return reply.code(400).send({ error: 'Datos no válidos', issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
+    }
+    if (err instanceof ShieldError) {
+      req.log.warn({ status: err.status }, `shield: ${err.message}`);
+      return reply.code(err.status === 503 ? 503 : err.status >= 500 ? 502 : err.status).send({ error: err.message });
+    }
+    const status = (err as FastifyError).statusCode ?? 500;
+    if (status >= 500) req.log.error(err);
+    return reply.code(status).send({ error: status >= 500 ? 'Error interno' : err.message });
+  });
+
+  app.get('/health', async () => {
+    const shield = await deps.shield.health().then(() => 'ok').catch(() => 'down');
+    const db = await deps.db.query('SELECT 1').then(() => 'ok').catch(() => 'down');
+    return { ok: shield === 'ok' && db === 'ok', shield, db };
+  });
+
+  for (const routes of [authRoutes, secretRoutes, serverRoutes, workflowRoutes, securityRoutes, liveRoutes]) {
+    await app.register(async (scope) => routes(scope, deps));
+  }
+  return app;
+}

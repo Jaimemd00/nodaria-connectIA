@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+*.log
+.venv/
+__pycache__/
+.pytest_cache/
+services/shield/data/
+.DS_Store
+coverage/
+secrets/

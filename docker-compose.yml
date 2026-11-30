@@ -1,0 +1,98 @@
+# Nodaria Connect IA · despliegue en un droplet propio.
+#   cp .env.example .env   (y rellena los valores)
+#   docker compose up -d --build
+# Solo "web" publica un puerto, y solo en localhost: el Nginx del host lo expone con TLS.
+
+name: nodaria-connect
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-connect}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:-connect}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-connect}"]
+      interval: 5s
+      retries: 10
+    networks: [backend]
+
+  # Reservado para F1 (colas BullMQ y pub/sub de eventos entre instancias).
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks: [backend]
+
+  shield:
+    build: ./services/shield
+    restart: unless-stopped
+    environment:
+      SHIELD_SERVICE_TOKEN: ${SHIELD_SERVICE_TOKEN:?Define SHIELD_SERVICE_TOKEN en .env}
+      SHIELD_MASTER_KEY_FILE: /run/secrets/shield_master_key
+      SHIELD_DATA_DIR: /data
+    secrets: [shield_master_key]
+    volumes:
+      - shielddata:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      shield: { condition: service_started }
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-connect}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-connect}
+      SHIELD_URL: http://shield:4100
+      SHIELD_SERVICE_TOKEN: ${SHIELD_SERVICE_TOKEN}
+      CORS_ORIGIN: https://connect.nodariatech.es
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5-5}
+      MIN_STEP_MS: ${MIN_STEP_MS:-200}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks: [backend]
+
+  # Servidor MCP de demostración (quítalo en producción si no lo necesitas).
+  demo-mcp:
+    build:
+      context: .
+      dockerfile: packages/demo-mcp/Dockerfile
+    restart: unless-stopped
+    environment:
+      DEMO_MCP_TOKEN: ${DEMO_MCP_TOKEN:-demo-token-123}
+    profiles: [demo]
+    networks: [backend]
+
+secrets:
+  shield_master_key:
+    file: ./secrets/shield_master_key
+
+volumes:
+  pgdata:
+  shielddata:
+
+networks:
+  backend:

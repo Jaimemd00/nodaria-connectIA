@@ -1,0 +1,24 @@
+{
+  "name": "nodaria-connect",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Nodaria Connect IA — plataforma para crear, ejecutar y observar en vivo flujos entre agentes de IA y servidores MCP.",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @nodaria/connect-api dev",
+    "dev:web": "pnpm --filter @nodaria/connect-web dev",
+    "dev:demo-mcp": "pnpm --filter @nodaria/demo-mcp dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "e2e": "node scripts/e2e.mjs"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

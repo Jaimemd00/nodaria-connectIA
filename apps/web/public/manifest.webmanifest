@@ -1,0 +1,9 @@
+{
+  "name": "Nodaria Connect IA",
+  "short_name": "Connect IA",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#E8ECF1",
+  "theme_color": "#16213A",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

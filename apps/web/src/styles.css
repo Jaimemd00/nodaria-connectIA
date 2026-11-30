@@ -1,0 +1,199 @@
+@import 'tailwindcss';
+@import '@fontsource/schibsted-grotesk/400.css';
+@import '@fontsource/schibsted-grotesk/500.css';
+@import '@fontsource/schibsted-grotesk/600.css';
+@import '@fontsource/schibsted-grotesk/700.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@xyflow/react/dist/base.css';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* ---------- tokens ---------- */
+:root {
+  --c-canvas: #e8ecf1;
+  --c-grid: #c9d1dc;
+  --c-surface: #ffffff;
+  --c-sunken: #f3f5f8;
+  --c-line: #d6dce5;
+  --c-ink: #16213a;
+  --c-ink-2: #4b5671;
+  --c-ink-3: #7a849b;
+  --c-cobalt: #2c47e8;
+  --c-cobalt-soft: #e5e9fd;
+  --c-run: #e09a00;
+  --c-ok: #1f9d57;
+  --c-err: #d6453d;
+  --c-wait: #7c4ddb;
+  --c-kind-trigger: #16213a;
+  --c-kind-tool: #2c47e8;
+  --c-kind-agent: #0f8a8a;
+  --c-kind-condition: #b4570f;
+  --c-kind-output: #5a6684;
+  color-scheme: light;
+}
+[data-theme='dark'] {
+  --c-canvas: #0f1626;
+  --c-grid: #26314a;
+  --c-surface: #172036;
+  --c-sunken: #131b2e;
+  --c-line: #2a3550;
+  --c-ink: #e6ebf5;
+  --c-ink-2: #aab4ca;
+  --c-ink-3: #7b86a0;
+  --c-cobalt: #7088ff;
+  --c-cobalt-soft: #1f2a52;
+  --c-run: #f5b52e;
+  --c-ok: #3cc07a;
+  --c-err: #f06a62;
+  --c-wait: #a786f2;
+  --c-kind-trigger: #c9d3ea;
+  --c-kind-tool: #7088ff;
+  --c-kind-agent: #33c2c2;
+  --c-kind-condition: #e48a43;
+  --c-kind-output: #95a1bd;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: 'Schibsted Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --color-canvas: var(--c-canvas);
+  --color-grid: var(--c-grid);
+  --color-surface: var(--c-surface);
+  --color-sunken: var(--c-sunken);
+  --color-line: var(--c-line);
+  --color-ink: var(--c-ink);
+  --color-ink-2: var(--c-ink-2);
+  --color-ink-3: var(--c-ink-3);
+  --color-cobalt: var(--c-cobalt);
+  --color-cobalt-soft: var(--c-cobalt-soft);
+  --color-run: var(--c-run);
+  --color-ok: var(--c-ok);
+  --color-err: var(--c-err);
+  --color-wait: var(--c-wait);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  @apply bg-canvas text-ink font-sans antialiased;
+  font-size: 15px;
+  line-height: 1.45;
+  font-feature-settings: 'ss01';
+}
+:focus-visible {
+  outline: 2px solid var(--c-cobalt);
+  outline-offset: 2px;
+}
+
+/* ---------- piezas comunes ---------- */
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-md text-[14px] font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none;
+  }
+  .btn-primary {
+    @apply bg-ink text-surface hover:bg-cobalt;
+  }
+  .btn-cobalt {
+    @apply bg-cobalt text-white hover:brightness-110 dark:text-canvas;
+  }
+  .btn-ghost {
+    @apply text-ink-2 hover:bg-sunken hover:text-ink;
+  }
+  .btn-line {
+    @apply border border-line bg-surface text-ink hover:border-ink-3;
+  }
+  .input {
+    @apply w-full h-9 px-3 rounded-md border border-line bg-surface text-ink placeholder:text-ink-3 focus:border-cobalt focus:outline-none;
+  }
+  .textarea {
+    @apply w-full px-3 py-2 rounded-md border border-line bg-surface text-ink placeholder:text-ink-3 focus:border-cobalt focus:outline-none;
+  }
+  .code {
+    @apply font-mono text-[12.5px] leading-[1.55];
+  }
+  .label {
+    @apply block text-[13px] font-medium text-ink-2 mb-1.5;
+  }
+  .table {
+    @apply w-full text-left text-[14px];
+  }
+  .table th {
+    @apply font-medium text-ink-3 text-[13px] py-2.5 px-4 border-b border-line;
+  }
+  .table td {
+    @apply py-3 px-4 border-b border-line align-middle;
+  }
+  .table tr:last-child td {
+    @apply border-b-0;
+  }
+  .panel {
+    @apply bg-surface border border-line rounded-lg;
+  }
+}
+
+/* ---------- lienzo ---------- */
+.react-flow {
+  --xy-background-color: var(--c-canvas);
+  --xy-edge-stroke: var(--c-ink-3);
+  --xy-edge-stroke-selected: var(--c-cobalt);
+  --xy-connectionline-stroke: var(--c-cobalt);
+  --xy-handle-background-color: var(--c-surface);
+  --xy-handle-border-color: var(--c-ink-3);
+  --xy-controls-button-background-color: var(--c-surface);
+  --xy-controls-button-color: var(--c-ink-2);
+  --xy-controls-button-border-color: var(--c-line);
+  --xy-minimap-background-color: var(--c-surface);
+  --xy-attribution-background-color: transparent;
+}
+.react-flow__handle {
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--c-ink-3);
+  border-radius: 999px;
+  background: var(--c-surface);
+}
+.react-flow__handle:hover,
+.react-flow__handle.connectingfrom {
+  border-color: var(--c-cobalt);
+}
+.react-flow__controls {
+  @apply rounded-md overflow-hidden border border-line;
+  box-shadow: none;
+}
+
+/* Lo memorable: el pulso que recorre una conexión mientras pasan datos. */
+.edge-pulse {
+  offset-rotate: 0deg;
+  animation: travel 0.9s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+@keyframes travel {
+  from {
+    offset-distance: 0%;
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  to {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+.node-running {
+  animation: breathe 1.2s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--c-run) 22%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .edge-pulse,
+  .node-running {
+    animation: none;
+  }
+}

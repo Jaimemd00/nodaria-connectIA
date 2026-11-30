@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  shield:
+    name: Shield (Python)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/shield
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]" pip-audit
+      - run: python -m pytest -q
+      - run: pip-audit --skip-editable
+
+  typescript:
+    name: API, web y paquetes (TypeScript)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm --filter @nodaria/connect-shared test
+      - run: pnpm build
+      - run: pnpm audit --prod --audit-level high
+
+  e2e:
+    name: Punta a punta
+    runs-on: ubuntu-latest
+    needs: [shield, typescript]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: connect
+          POSTGRES_PASSWORD: connect
+          POSTGRES_DB: connect
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U connect" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://connect:connect@127.0.0.1:5432/connect
+      SHIELD_URL: http://127.0.0.1:4100
+      SHIELD_SERVICE_TOKEN: ci-only-service-token-0123456789abcdefghij
+      SHIELD_DATA_DIR: /tmp/shield
+      MIN_STEP_MS: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pnpm install --frozen-lockfile
+      - run: pip install -e services/shield
+      - name: Arrancar servicios
+        run: |
+          export SHIELD_MASTER_KEY=$(python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())")
+          (cd services/shield && uvicorn shield.main:app_factory --factory --port 4100 &)
+          (cd packages/demo-mcp && PORT=4200 DEMO_MCP_TOKEN=demo-token-123 npx tsx src/server.ts &)
+          sleep 4
+          (cd apps/api && npx tsx src/index.ts &)
+          npx wait-on -t 30000 http://127.0.0.1:4000/health
+      - run: node scripts/e2e.mjs
