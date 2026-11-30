@@ -1,4 +1,4 @@
-import { FileBarChart, Pencil, Plus } from 'lucide-react';
+import { Copy, FileBarChart, Link2, Pencil, Plus } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { roleAtLeast } from '@nodaria/connect-shared';
 import { Empty, Notice, PageHeader } from '../components/ui';
@@ -45,6 +45,20 @@ export default function Clients() {
     }
   }
 
+  const [portal, setPortal] = useState<{ client: string; url: string } | null>(null);
+  const isAdmin = roleAtLeast(useAuth((s) => s.session!.role), 'admin');
+  async function newPortal(c: ClientRow) {
+    if (c.portal_hint && !confirm(`${c.name} ya tiene un enlace. Si creas otro, el anterior deja de funcionar. ¿Seguir?`)) return;
+    const r = await api<{ url: string }>('POST', `/v1/clients/${c.id}/portal`);
+    setPortal({ client: c.name, url: r.url });
+    load();
+  }
+  async function revokePortal(c: ClientRow) {
+    if (!confirm(`¿Desactivar el portal de ${c.name}? El enlace dejará de funcionar.`)) return;
+    await api('DELETE', `/v1/clients/${c.id}/portal`);
+    load();
+  }
+
   const fee = (list ?? []).reduce((a, c) => a + (c.monthly_fee ?? 0), 0);
 
   return (
@@ -66,6 +80,21 @@ export default function Clients() {
       />
       <div className="px-5 md:px-10 space-y-4">
         {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+        {portal && (
+          <div className="panel p-4 border-cobalt space-y-2">
+            <p className="font-medium">Portal de {portal.client}</p>
+            <p className="text-[14px] text-ink-2">
+              Envíaselo a tu cliente: verá en tiempo real si sus webs y automatizaciones funcionan, y su informe mensual. Es privado y se puede desactivar cuando quieras. Cópialo ahora: no se volverá a mostrar.
+            </p>
+            <div className="flex gap-2">
+              <code className="code flex-1 break-all rounded-md bg-sunken px-3 py-2">{portal.url}</code>
+              <button className="btn btn-line" aria-label="Copiar enlace" onClick={() => navigator.clipboard?.writeText(portal.url)}>
+                <Copy className="size-4" />
+              </button>
+            </div>
+            <div className="text-right"><button className="btn btn-ghost" onClick={() => setPortal(null)}>Hecho</button></div>
+          </div>
+        )}
         {editing && (
           <form onSubmit={save} className="panel p-4 grid gap-3 sm:grid-cols-2" key={editing === 'new' ? 'new' : editing.id}>
             <div className="sm:col-span-2 font-medium">{editing === 'new' ? 'Nuevo cliente' : editing.name}</div>
@@ -133,6 +162,17 @@ export default function Clients() {
                     </div>
                   ))}
                 </dl>
+                {isAdmin && (
+                  <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <span className={c.portal_hint ? 'text-ok' : 'text-ink-3'}>{c.portal_hint ? 'Portal activo' : 'Sin portal'}</span>
+                    <span className="flex gap-3 whitespace-nowrap">
+                      {c.portal_hint && <button className="text-ink-2 hover:text-err" onClick={() => revokePortal(c)}>Desactivar</button>}
+                      <button className="inline-flex items-center gap-1 text-cobalt hover:underline" onClick={() => newPortal(c)}>
+                        <Link2 className="size-3.5" /> {c.portal_hint ? 'Otro enlace' : 'Crear portal'}
+                      </button>
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-2 mt-auto">
                   <span className="text-[14px] text-ink-2">{c.monthly_fee ? `${money(c.monthly_fee)}/mes` : 'Sin cuota'}</span>
                   <div className="flex gap-1.5">

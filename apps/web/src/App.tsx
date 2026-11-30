@@ -9,6 +9,8 @@ import { go, useRoute } from './lib/router';
 import Agents from './pages/Agents';
 import Alerts from './pages/Alerts';
 import Approvals from './pages/Approvals';
+import Portal from './pages/Portal';
+import Team from './pages/Team';
 import Clients from './pages/Clients';
 import Reports from './pages/Reports';
 import Monitors from './pages/Monitors';
@@ -46,6 +48,10 @@ export default function App() {
   useEffect(() => {
     if (restoring) void restoreSession().finally(() => setRestoring(false));
   }, []);
+
+  // Portal del cliente: página pública con su propio enlace, sin sesión.
+  const portal = location.hash.match(/^#\/portal\/([A-Za-z0-9_-]{20,80})/);
+  if (portal) return <Portal token={portal[1]} />;
 
   if (restoring) return <div className="h-full grid place-items-center text-ink-3">Entrando…</div>;
   if (!session) return <Login />;
@@ -118,6 +124,11 @@ function Shell() {
       </aside>
 
       <main className={`flex-1 min-h-0 min-w-0 ${editing ? '' : 'overflow-y-auto'}`}>
+        {session.mustChangePassword && section !== 'perfil' && (
+          <a href="#/perfil" className="no-print block bg-wait/20 px-5 py-2 text-[14px]">
+            Entraste con una contraseña temporal: <strong>cámbiala ahora</strong> en tu perfil.
+          </a>
+        )}
         {section === 'panel' && <Overview />}
         {section === 'workflows' && !editing && <Workflows key={location.hash} />}
         {editing && <WorkflowView instanceId={a} workflowId={b} key={`${a}/${b}/${location.hash.split('?')[1] ?? ''}`} />}
@@ -134,6 +145,7 @@ function Shell() {
         {section === 'monitores' && <Monitors />}
         {section === 'senales' && <Signals />}
         {section === 'empresa' && <Company />}
+        {section === 'equipo' && <Team />}
         {section === 'perfil' && <Profile />}
         {section === 'mas' && <More />}
       </main>

@@ -6,6 +6,8 @@ export interface Session {
   workspace: { id: string; name: string };
   role: 'owner' | 'admin' | 'editor' | 'operator' | 'viewer';
   email: string;
+  /** Entró con una contraseña temporal: hay que cambiarla. */
+  mustChangePassword?: boolean;
 }
 
 interface AuthState {

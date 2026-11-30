@@ -79,8 +79,8 @@ export default async function authRoutes(app: FastifyInstance, deps: Deps) {
 
   app.post('/v1/auth/login', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const body = Login.parse(req.body);
-    const { rows } = await db.query<{ id: string; password_hash: string; name: string; totp_ciphertext: string | null }>(
-      'SELECT id, password_hash, name, totp_ciphertext FROM users WHERE email = $1',
+    const { rows } = await db.query<{ id: string; password_hash: string; name: string; totp_ciphertext: string | null; must_change_password: boolean }>(
+      'SELECT id, password_hash, name, totp_ciphertext, must_change_password FROM users WHERE email = $1',
       [body.email],
     );
     const user = rows[0];
@@ -121,6 +121,7 @@ export default async function authRoutes(app: FastifyInstance, deps: Deps) {
     return {
       ...session,
       deviceToken,
+      mustChangePassword: user.must_change_password,
       workspace: { id: m.workspace_id, name: m.name },
       role: m.role,
       workspaces: ms.rows.map((r) => ({ id: r.workspace_id, name: r.name, role: r.role })),

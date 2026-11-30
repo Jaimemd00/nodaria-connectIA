@@ -61,7 +61,7 @@ export default async function accountRoutes(app: FastifyInstance, deps: Deps) {
   async function profile(userId: string, workspaceId: string) {
     const { rows } = await db.query(
       `SELECT u.id, u.name, u.email, u.phone, u.job_title, u.created_at, u.last_login_at,
-              u.totp_enabled_at, cardinality(u.recovery_codes) AS recovery_left, m.role
+              u.totp_enabled_at, cardinality(u.recovery_codes) AS recovery_left, u.must_change_password, m.role
          FROM users u JOIN memberships m ON m.user_id = u.id AND m.workspace_id = $2 WHERE u.id = $1`,
       [userId, workspaceId],
     );
@@ -94,7 +94,7 @@ export default async function accountRoutes(app: FastifyInstance, deps: Deps) {
     if (!check.valid) return reply.code(403).send({ error: 'La contraseña actual no es correcta' });
     const { hash } = await shield.hashPassword(body.next);
     // Cambiar la contraseña cierra las demás sesiones; esta recibe un token nuevo.
-    await db.query("UPDATE users SET password_hash = $2, sessions_valid_after = date_trunc('second', now()) WHERE id = $1", [req.user.id, hash]);
+    await db.query("UPDATE users SET password_hash = $2, must_change_password = false, sessions_valid_after = date_trunc('second', now()) WHERE id = $1", [req.user.id, hash]);
     await db.query('DELETE FROM device_sessions WHERE user_id = $1', [req.user.id]);
     await revoke(req.user.jti, req.user.exp);
     await shield.audit(req.user.workspaceId, req.user.id, 'user.password_changed', `user:${req.user.id}`);

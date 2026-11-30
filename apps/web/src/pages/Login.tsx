@@ -6,6 +6,7 @@ import { api, deviceName, deviceToken, useAuth, type ApiError, type Session } fr
 interface AuthResponse {
   token: string;
   deviceToken?: string;
+  mustChangePassword?: boolean;
   workspace: { id: string; name: string };
   role: Session['role'];
 }
@@ -37,7 +38,8 @@ export default function Login() {
           ? await api<AuthResponse>('POST', '/v1/auth/bootstrap', { workspace: f.workspace, name: f.name, email: f.email, password: f.password, setupToken: f.setupToken })
           : await api<AuthResponse>('POST', '/v1/auth/login', { email: f.email, password: f.password, code: f.code || undefined, remember: f.remember === 'on', device: deviceName() });
       deviceToken.set(r.deviceToken);
-      useAuth.getState().setSession({ token: r.token, workspace: r.workspace, role: r.role, email: f.email.toLowerCase() });
+      useAuth.getState().setSession({ token: r.token, workspace: r.workspace, role: r.role, email: f.email.toLowerCase(), mustChangePassword: r.mustChangePassword });
+      if (r.mustChangePassword) location.hash = '/perfil';
     } catch (err) {
       if ((err as ApiError).data?.mfaRequired) setMfa(true);
       setError((err as Error).message);

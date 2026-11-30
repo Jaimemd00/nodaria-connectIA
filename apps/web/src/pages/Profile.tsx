@@ -64,7 +64,7 @@ export default function Profile() {
     try {
       const r = await api<{ token: string }>('POST', '/v1/me/password', { current: f.current, next: f.next });
       const s = useAuth.getState().session!;
-      useAuth.getState().setSession({ ...s, token: r.token });
+      useAuth.getState().setSession({ ...s, token: r.token, mustChangePassword: false });
       el.reset();
       setMsg({ tone: 'ok', text: 'Contraseña cambiada. Las demás sesiones se han cerrado.' });
     } catch (err) {
