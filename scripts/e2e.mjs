@@ -10,7 +10,7 @@ const API = process.env.API_URL ?? 'http://127.0.0.1:4000';
 const N8N = process.env.N8N_URL ?? 'http://127.0.0.1:5678';
 const N8N_KEY = process.env.N8N_API_KEY;
 const DEMO_MCP = process.env.DEMO_MCP_URL ?? 'http://127.0.0.1:4200/mcp';
-const EMAIL = process.env.E2E_EMAIL ?? 'jaime@nodariatech.es';
+const EMAIL = process.env.E2E_EMAIL ?? 'e2e@nodaria.local';
 const PASSWORD = process.env.E2E_PASSWORD ?? 'contraseña-de-prueba-123';
 if (!N8N_KEY) throw new Error('Define N8N_API_KEY');
 
