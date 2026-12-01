@@ -38,7 +38,28 @@ export async function assertPublicUrl(url: string, allowPrivate: boolean) {
   if (allowPrivate) return;
   const host = new URL(url).hostname.replace(/^\[|\]$/g, '');
   if (!host.includes('.') && !host.includes(':')) throw new Error('Dirección interna bloqueada');
-  const addrs = await lookup(host, { all: true });
+  let addrs;
+  try {
+    addrs = await lookup(host, { all: true });
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code ?? '';
+    // EAI_AGAIN es un fallo momentáneo del DNS: se reintenta una vez antes de rendirse.
+    if (code === 'EAI_AGAIN') {
+      await new Promise((r) => setTimeout(r, 1500));
+      addrs = await lookup(host, { all: true }).catch(() => null);
+    }
+    if (!addrs) {
+      // El DNS de Docker devuelve a veces EAI_AGAIN (y no ENOTFOUND) para un dominio que no existe:
+      // por eso el mensaje propone primero revisar cómo está escrito.
+      throw Object.assign(
+        new Error(
+          `No encuentro el dominio ${host}. Revisa que esté bien escrito (¿.es o .com?) y que no haya caducado. ` +
+            (code === 'ENOTFOUND' ? '' : 'Si se abre bien en tu navegador, el fallo está en el DNS del servidor de Connect IA.'),
+        ),
+        { code },
+      );
+    }
+  }
   if (addrs.some((a) => isPrivateAddress(a.address))) throw new Error('Dirección interna bloqueada');
 }
 

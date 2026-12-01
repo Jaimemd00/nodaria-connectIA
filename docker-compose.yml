@@ -61,6 +61,21 @@ services:
       N8N_SYNC_INTERVAL_MS: ${N8N_SYNC_INTERVAL_MS:-5000}
       N8N_WORKFLOWS_SYNC_MS: ${N8N_WORKFLOWS_SYNC_MS:-60000}
       NODE_OPTIONS: --max-old-space-size=256
+      # Pulso (todas opcionales; ver .env.example)
+      PULSO_PAGESPEED: ${PULSO_PAGESPEED:-true}
+      PAGESPEED_API_KEY: ${PAGESPEED_API_KEY:-}
+      SAFE_BROWSING_API_KEY: ${SAFE_BROWSING_API_KEY:-}
+      PULSO_RDAP: ${PULSO_RDAP:-true}
+      SCANNER_DAILY_LIMIT: ${SCANNER_DAILY_LIMIT:-200}
+      SCANNER_IP_LIMIT: ${SCANNER_IP_LIMIT:-5}
+      AI_MODEL_ANTHROPIC: ${AI_MODEL_ANTHROPIC:-}
+      AI_MODEL_OPENAI: ${AI_MODEL_OPENAI:-}
+      AI_MODEL_GEMINI: ${AI_MODEL_GEMINI:-}
+      AI_MODEL_PERPLEXITY: ${AI_MODEL_PERPLEXITY:-}
+    # La API consulta webs, dominios y correo de los clientes: DNS públicos explícitos, por si el
+    # resolvedor del droplet (systemd-resolved) no llega al contenedor. Los nombres internos
+    # (postgres, shield) los sigue resolviendo Docker.
+    dns: [1.1.1.1, 8.8.8.8]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

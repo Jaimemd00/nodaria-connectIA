@@ -126,7 +126,7 @@ export default async function pulsoRoutes(app: FastifyInstance, deps: Deps) {
     try {
       await assertPublicUrl(b.url, config.ALLOW_PRIVATE_MONITORS);
     } catch (err) {
-      return reply.code(400).send({ error: `No se puede analizar esa dirección: ${(err as Error).message}` });
+      return reply.code(400).send({ error: (err as Error).message === 'Dirección interna bloqueada' ? 'Esa dirección apunta a una red interna y no se puede analizar' : (err as Error).message });
     }
     const row = await ws(req.user.workspaceId, async (tx) => {
       const dup = await tx.query('SELECT 1 FROM sites WHERE url = $1', [b.url]);
