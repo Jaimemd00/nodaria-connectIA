@@ -60,6 +60,25 @@ Cada cliente mantiene su propio n8n en su servidor: sus datos y credenciales no 
 - De n8n solo se guarda la estructura de los workflows, estados, duraciones, el resumen del fallo y los tokens de IA. **Nunca el contenido de los datos.**
 - Row Level Security forzada en Postgres; los monitores no pueden sondear la red interna.
 
+## Pulso, Agente Connect y servidores VPS
+
+- **Pulso:** pone a cada web una nota de 0 a 100 en seis pilares: operación, seguridad, velocidad, Google (SEO), legal y visibilidad en IA.
+  - Todas las comprobaciones son pasivas. Los ficheros sensibles solo se buscan con autorización del cliente.
+  - Cada aviso lleva qué pasa, qué riesgo tiene, cómo se arregla y su precio.
+  - Saca las 5 mejoras más rentables y abre un aviso al móvil si aparece algo crítico.
+- **Visibilidad en IA:** hace preguntas locales a ChatGPT, Claude, Gemini y Perplexity y mira si nombran al negocio y a sus competidores.
+- **Sello «Web verificada»:** página pública y distintivo SVG. En público nunca dice qué falla.
+- **Escáner gratuito:** en `#/escaner`. Es pasivo, analiza solo la portada, tiene límites por IP y al día, y recoge contactos con consentimiento.
+- **Agente de guardia:** diagnostica cada aviso en lenguaje llano y propone el arreglo, que se aprueba desde el móvil.
+- **Agente Connect:** el chat de la tienda.
+  - Responde con el catálogo real (JSON, WooCommerce o sitemap) y la información de la tienda, y consulta pedidos en el n8n del cliente.
+  - Puede pasar la conversación a una persona.
+  - Los descuentos y las devoluciones los aprueba el dueño desde el móvil.
+  - Funciona sin IA (modo básico) o con Claude o ChatGPT, con un límite de gasto al mes.
+- **Servidores VPS:** disco, memoria y carga, enviados por un script de una línea en cron.
+- **Informe y portal:** el informe mensual abre con el Pulso y suma la actividad del agente. El cliente pide arreglos desde su portal.
+- **MCP:** herramientas nuevas para Claude: `pulso_cliente`, `avisos_seguridad`, `mejoras_seo`, `visibilidad_ia` y `agente_tienda`.
+
 ## Conectar el n8n de un cliente
 
 1. En su n8n: **Settings → n8n API → Create an API key**, solo con estos permisos:
@@ -109,10 +128,12 @@ N8N_API_KEY=$(cat /tmp/n8n_key) node scripts/e2e.mjs
 ## Tests
 
 ```bash
-cd services/shield && python -m pytest -q        # 19 tests: cifrado, permisos, políticas, auditoría
-pnpm --filter @nodaria/connect-shared test       # 8 tests de lectura de n8n con workflows reales
+cd services/shield && python -m pytest -q        # 21 tests: cifrado, permisos, políticas, auditoría, TOTP
+pnpm --filter @nodaria/connect-shared test       # 19 tests: lectura de n8n, métricas y nota Pulso
+pnpm --filter @nodaria/connect-api test          # 25 tests: comprobaciones de Pulso, catálogo del agente, guardia
 pnpm typecheck && pnpm build
-node scripts/e2e.mjs                             # 23 comprobaciones contra un n8n real
+node scripts/e2e.mjs                             # ~50 comprobaciones contra un n8n real (F2–F6)
+node scripts/e2e-pulso.mjs                       # 67 comprobaciones: Pulso, VPS, escáner, sello y Agente Connect
 ```
 
 ## Desplegar

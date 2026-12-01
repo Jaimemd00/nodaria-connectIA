@@ -1,4 +1,4 @@
-import { Activity, Bell, Bot, ClipboardCheck, UsersRound, Building2, FileBarChart, Globe, KeyRound, Users, LayoutDashboard, Radio, Server, ServerCog, ShieldCheck, UserRound, Workflow, type LucideIcon } from 'lucide-react';
+import { Activity, Bell, Bot, ClipboardCheck, UsersRound, Building2, FileBarChart, Globe, HardDrive, HeartPulse, KeyRound, MessageCircle, Users, LayoutDashboard, Radio, Server, ServerCog, ShieldCheck, UserRound, Workflow, type LucideIcon } from 'lucide-react';
 
 export type NavItem = { key: string; label: string; short: string; icon: LucideIcon };
 export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
@@ -13,11 +13,19 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     ],
   },
   {
+    title: 'Pulso',
+    items: [
+      { key: 'pulso', label: 'Pulso de las webs', short: 'Pulso', icon: HeartPulse },
+      { key: 'agente', label: 'Agente Connect', short: 'Agente', icon: MessageCircle },
+    ],
+  },
+  {
     title: 'Clientes',
     items: [
       { key: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users },
       { key: 'instancias', label: 'Conexiones n8n', short: 'n8n', icon: ServerCog },
       { key: 'monitores', label: 'Webs y APIs', short: 'Webs', icon: Globe },
+      { key: 'vps', label: 'Servidores VPS', short: 'VPS', icon: HardDrive },
       { key: 'senales', label: 'Señales', short: 'Señales', icon: Radio },
       { key: 'informes', label: 'Informes', short: 'Informes', icon: FileBarChart },
     ],
@@ -42,4 +50,4 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
 ];
 export const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 /** Las cuatro secciones fijas de la barra inferior del móvil; el resto vive en «Más». */
-export const MOBILE_TABS = ['panel', 'avisos', 'ejecuciones', 'workflows'];
+export const MOBILE_TABS = ['panel', 'avisos', 'pulso', 'ejecuciones'];

@@ -22,6 +22,7 @@ interface Incident {
   last_seen_at: string;
   acknowledged_by: string | null;
   resolved_at: string | null;
+  diagnosis: { summary: string; facts: string[]; suggestion: string | null; approvalId: string | null; by: 'reglas' | 'ia' } | null;
 }
 interface Rule {
   id: string;
@@ -137,6 +138,20 @@ function Incidents() {
                   <div className="text-[14px] text-ink-2">
                     {[i.client, i.detail].filter(Boolean).join(' · ')}
                   </div>
+                  {i.diagnosis && i.status !== 'resolved' && (
+                    <details className="mt-2 rounded-md bg-sunken px-3 py-2 text-[14px]">
+                      <summary className="cursor-pointer">
+                        <span className="font-medium">Agente de guardia:</span> {i.diagnosis.summary}
+                      </summary>
+                      <ul className="mt-2 grid gap-1 text-ink-2">
+                        {i.diagnosis.facts.map((x) => <li key={x}>· {x}</li>)}
+                      </ul>
+                      {i.diagnosis.suggestion && <p className="mt-2"><span className="font-medium">Qué haría:</span> {i.diagnosis.suggestion}</p>}
+                      {i.diagnosis.approvalId && (
+                        <a href="#/aprobaciones" className="mt-2 inline-block text-cobalt underline">Lo ha propuesto: apruébalo o deniégalo en Aprobaciones</a>
+                      )}
+                    </details>
+                  )}
                   <div className="mt-1 text-[13px] text-ink-3">
                     {STATUS_LABEL[i.status]} · abierta {ago(i.opened_at)}
                     {i.occurrences > 1 && ` · ${i.occurrences} veces`}
@@ -217,6 +232,9 @@ function Rules() {
     if (f.event) scope.event = f.event;
     if (f.hours) scope.hours = Number(f.hours);
     if (f.days) scope.days = Number(f.days);
+    if (f.ms) scope.ms = Math.round(Number(f.ms) * 1000);
+    if (f.percent) scope.percent = Number(f.percent);
+    if (f.min_severity) scope.min_severity = f.min_severity;
     try {
       await api('POST', '/v1/alerts/rules', { name: f.name, kind, scope, severity: f.severity, channels: fd.getAll('channels') });
       setAdding(false);
@@ -230,7 +248,7 @@ function Rules() {
   const chName = (id: string) => channels.find((c) => c.id === id)?.name ?? 'canal borrado';
   const scopeText = (r: Rule) => {
     const s = r.scope as Record<string, string | number>;
-    const parts = [s.client && `de ${s.client}`, s.monitor_id && opts.monitors.find((m) => m.id === s.monitor_id)?.name, s.source_id && opts.sources.find((x) => x.id === s.source_id)?.name, s.event && `«${s.event}»`, s.hours && `${s.hours} h`, s.days && `${s.days} días`].filter(Boolean);
+    const parts = [s.client && `de ${s.client}`, s.monitor_id && opts.monitors.find((m) => m.id === s.monitor_id)?.name, s.source_id && opts.sources.find((x) => x.id === s.source_id)?.name, s.event && `«${s.event}»`, s.hours && `${s.hours} h`, s.days && `${s.days} días`, s.ms && `más de ${Number(s.ms) / 1000} s`, s.percent && `al ${s.percent} %`, s.min_severity && (s.min_severity === 'alta' ? 'críticos y altos' : 'solo críticos')].filter(Boolean);
     return parts.length ? parts.join(' · ') : 'todos los clientes';
   };
 
@@ -280,7 +298,40 @@ function Rules() {
               </select>
             </div>
           )}
-          {(kind === 'monitor_down' || kind === 'cert_expiring') && (
+          {kind === 'monitor_slow' && (
+            <div>
+              <label className="label" htmlFor="r-ms">Avisar si tarda más de (segundos)</label>
+              <input className="input" id="r-ms" name="ms" type="number" min={0.5} max={60} step="0.5" defaultValue={3} />
+            </div>
+          )}
+          {kind === 'domain_expiring' && (
+            <div>
+              <label className="label" htmlFor="r-dd">Avisar con cuántos días de margen</label>
+              <input className="input" id="r-dd" name="days" type="number" min={1} max={90} defaultValue={30} />
+            </div>
+          )}
+          {kind === 'host_resource' && (
+            <div>
+              <label className="label" htmlFor="r-pct">Avisar a partir de este uso de disco o memoria (%)</label>
+              <input className="input" id="r-pct" name="percent" type="number" min={50} max={100} defaultValue={90} />
+            </div>
+          )}
+          {kind === 'host_silent' && (
+            <div>
+              <label className="label" htmlFor="r-hs">Avisar si pasan estas horas sin informe</label>
+              <input className="input" id="r-hs" name="hours" type="number" min={0.25} step="0.25" defaultValue={0.25} />
+            </div>
+          )}
+          {kind === 'pulso_finding' && (
+            <div>
+              <label className="label" htmlFor="r-ms2">Qué problemas avisan</label>
+              <select className="input" id="r-ms2" name="min_severity" defaultValue="critica">
+                <option value="critica">Solo los críticos</option>
+                <option value="alta">Críticos y altos</option>
+              </select>
+            </div>
+          )}
+          {(kind === 'monitor_down' || kind === 'cert_expiring' || kind === 'monitor_slow') && (
             <div>
               <label className="label" htmlFor="r-mon">Web o API</label>
               <select className="input" id="r-mon" name="monitor_id">

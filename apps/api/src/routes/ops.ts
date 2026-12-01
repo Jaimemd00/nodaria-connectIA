@@ -221,7 +221,7 @@ export default async function opsRoutes(app: FastifyInstance, deps: Deps) {
     const q = z.object({ status: z.enum(['open', 'all']).default('open'), limit: z.coerce.number().int().min(1).max(200).default(100) }).parse(req.query);
     const { rows } = await ws(req.user.workspaceId, (tx) =>
       tx.query(
-        `SELECT id, kind, title, detail, client, link, severity, status, occurrences, opened_at, last_seen_at, acknowledged_by, acknowledged_at, resolved_at
+        `SELECT id, kind, title, detail, client, link, severity, status, occurrences, opened_at, last_seen_at, acknowledged_by, acknowledged_at, resolved_at, diagnosis
            FROM incidents WHERE ($1 = 'all' OR status <> 'resolved')
           ORDER BY (status = 'resolved'), CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END, opened_at DESC LIMIT $2`,
         [q.status, q.limit],
@@ -290,6 +290,11 @@ export default async function opsRoutes(app: FastifyInstance, deps: Deps) {
         { name: 'Un n8n de cliente no responde', kind: 'instance_down', severity: 'critical', scope: {} },
         { name: 'Una web o API cae', kind: 'monitor_down', severity: 'critical', scope: {} },
         { name: 'Certificado SSL a menos de 14 días', kind: 'cert_expiring', severity: 'warning', scope: { days: 14 } },
+        { name: 'Una web tarda más de 3 s', kind: 'monitor_slow', severity: 'info', scope: { ms: 3000 } },
+        { name: 'Dominio a menos de 30 días de caducar', kind: 'domain_expiring', severity: 'warning', scope: { days: 30 } },
+        { name: 'Servidor con el disco o la memoria al 90 %', kind: 'host_resource', severity: 'warning', scope: { percent: 90 } },
+        { name: 'Un servidor deja de informar 15 min', kind: 'host_silent', severity: 'critical', scope: { hours: 0.25 } },
+        { name: 'Pulso detecta un problema crítico', kind: 'pulso_finding', severity: 'critical', scope: { min_severity: 'critica' } },
       ].filter((r) => !have.has(r.kind));
       for (const r of recs) {
         await tx.query('INSERT INTO alert_rules (workspace_id, name, kind, scope, severity, channels) VALUES ($1,$2,$3,$4,$5,$6)', [

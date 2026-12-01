@@ -4,6 +4,8 @@ import { api, type Instance } from '../lib/api';
 import { ago, dateTime, INSTANCE_LABEL, money } from '../lib/format';
 import { onLive } from '../lib/live';
 import { go } from '../lib/router';
+import { Counts, PulseLine, Score } from '../components/pulso';
+import type { SiteRow } from './Pulso';
 
 interface Overview {
   totals: {
@@ -32,6 +34,10 @@ export default function OverviewPage() {
   const [data, setData] = useState<Overview | null>(null);
   const [instances, setInstances] = useState<Instance[]>([]);
   const [error, setError] = useState('');
+  const [sites, setSites] = useState<SiteRow[]>([]);
+  useEffect(() => {
+    api<{ sites: SiteRow[] }>('GET', '/v1/pulso/sites').then((r) => setSites(r.sites)).catch(() => {});
+  }, []);
 
   const load = () =>
     Promise.all([api<Overview>('GET', '/v1/overview'), api<{ instances: Instance[] }>('GET', '/v1/instances')])
@@ -102,6 +108,32 @@ export default function OverviewPage() {
               tone="none"
               note={t.hours_saved_month ? `≈ ${money(t.hours_saved_month * t.hourly_rate)}${t.ai_cost_month ? ` · IA ${money(t.ai_cost_month)}` : ''}` : 'Indica cuánto ahorra cada workflow'}
             />
+          </section>
+        )}
+
+        {sites.some((x) => x.score !== null) && (
+          <section>
+            <div className="flex items-end justify-between mb-3">
+              <h2 className="text-[18px] font-semibold">Webs que necesitan atención</h2>
+              <a href="#/pulso" className="text-[14px] text-cobalt">Ver todas en Pulso</a>
+            </div>
+            <ul className="grid gap-3 md:grid-cols-3">
+              {sites
+                .filter((x) => x.score !== null)
+                .slice(0, 3)
+                .map((x) => (
+                  <li key={x.id}>
+                    <a href={`#/pulso/${x.id}`} className="panel p-4 flex items-center gap-4 hover:border-ink-3">
+                      <Score score={x.score} size="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium truncate">{x.name}</span>
+                        <span className="block text-[13px] truncate"><Counts counts={x.counts} /></span>
+                        <PulseLine pillars={x.pillars} score={x.score} width={180} height={26} className="mt-1 w-full h-[26px]" />
+                      </span>
+                    </a>
+                  </li>
+                ))}
+            </ul>
           </section>
         )}
 

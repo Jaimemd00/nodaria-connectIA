@@ -1,5 +1,7 @@
 import { Printer } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { PILLAR_LABEL, type Pillar, type PulsoSeverity } from '@nodaria/connect-shared';
+import { PulseLine, Score as PulsoScore, Severity } from '../components/pulso';
 import { Empty, Notice, PageHeader } from '../components/ui';
 import { api } from '../lib/api';
 import { money, pct } from '../lib/format';
@@ -18,6 +20,47 @@ export interface MonthlyReport {
   incidents: { title: string; severity: string; opened_at: string; resolved_at: string | null; minutes: number | null }[];
   mttr_minutes: number | null;
   signals: { source: string; event: string; count: number; sum: number | null }[];
+  pulso?: { sites: { name: string; url: string; score: number | null; previous: number | null; pillars: Partial<Record<Pillar, number>> | null; counts: Record<string, number> | null; top: { title: string; severity: PulsoSeverity; pillar: Pillar }[] }[] };
+  agent?: { conversations: number; solved_alone: number; handoffs: number; products_shown: number; approvals: number; ai_cost: number; minutes_saved: number } | null;
+}
+
+/** El informe abre con el Pulso: la nota de cada web, cómo ha cambiado y lo más urgente. */
+function PulsoReport({ sites }: { sites: NonNullable<MonthlyReport['pulso']>['sites'] }) {
+  const shown = sites.filter((s) => s.score !== null);
+  if (!shown.length) return null;
+  return (
+    <section className="break-inside-avoid space-y-4">
+      {shown.map((s) => {
+        const delta = s.previous !== null && s.score !== null ? s.score - s.previous : null;
+        return (
+          <div key={s.url} className="rounded-lg border border-line p-5 grid gap-4 md:grid-cols-[170px_minmax(0,1fr)] md:items-center">
+            <div>
+              <div className="text-[13px] text-ink-2">Pulso de {s.name}</div>
+              <PulsoScore score={s.score} size="lg" />
+              {delta !== null && (
+                <div className={`mt-1 text-[13px] ${delta > 0 ? 'text-ok' : delta < 0 ? 'text-err' : 'text-ink-2'}`}>
+                  {delta > 0 ? `+${delta} puntos` : delta < 0 ? `${delta} puntos` : 'Igual'} respecto al mes anterior
+                </div>
+              )}
+            </div>
+            <div className="min-w-0">
+              <PulseLine pillars={s.pillars} score={s.score} width={560} height={80} labels className="w-full h-[100px]" />
+              {s.top.length > 0 && (
+                <ul className="mt-3 grid gap-1.5 text-[14px]">
+                  {s.top.slice(0, 3).map((f) => (
+                    <li key={f.title} className="flex items-start gap-2">
+                      <Severity s={f.severity} />
+                      <span>{f.title} <span className="text-ink-3">· {PILLAR_LABEL[f.pillar]}</span></span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
 }
 
 const nf = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 });
@@ -153,6 +196,8 @@ export function ReportView({ r }: { r: MonthlyReport }) {
         </div>
       </header>
 
+      {r.pulso && <PulsoReport sites={r.pulso.sites} />}
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Figure label="Tareas automáticas realizadas" value={t.ok.toLocaleString('es-ES')} note={<Trend value={r.trend.runs} />} />
         <Figure
@@ -163,6 +208,18 @@ export function ReportView({ r }: { r: MonthlyReport }) {
         <Figure label="Disponibilidad de las webs" value={pct(t.uptime)} note={<span className="text-[13px] text-ink-2">{r.webs.length ? `${r.webs.length} ${r.webs.length === 1 ? 'vigilada' : 'vigiladas'} cada minuto` : 'Sin webs vigiladas'}</span>} />
         <Figure label="Incidencias" value={t.incidents} note={<span className="text-[13px] text-ink-2">Tiempo medio de solución: {duration(r.mttr_minutes)}</span>} />
       </div>
+
+      {r.agent && r.agent.conversations > 0 && (
+        <section className="break-inside-avoid">
+          <h3 className="text-[18px] font-semibold">Tu asistente en la web</h3>
+          <div className="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <Figure label="Conversaciones atendidas" value={r.agent.conversations.toLocaleString('es-ES')} />
+            <Figure label="Resueltas sin intervención" value={`${Math.round((r.agent.solved_alone / r.agent.conversations) * 100)} %`} note={<span className="text-[13px] text-ink-2">≈ {nf(r.agent.minutes_saved / 60)} h de atención ahorradas</span>} />
+            <Figure label="Pasadas a una persona" value={r.agent.handoffs} note={<span className="text-[13px] text-ink-2">{r.agent.approvals} peticiones aprobadas por ti</span>} />
+            <Figure label="Productos recomendados" value={r.agent.products_shown.toLocaleString('es-ES')} note={<span className="text-[13px] text-ink-2">Coste de IA: {money(r.agent.ai_cost, cur)}</span>} />
+          </div>
+        </section>
+      )}
 
       {t.roi !== null && t.roi >= 1 && (
         <div className="rounded-lg bg-cobalt-soft p-5 break-inside-avoid">

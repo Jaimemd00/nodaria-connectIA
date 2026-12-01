@@ -11,7 +11,7 @@ import { withWorkspace, type Db } from '../db.js';
 import { now, type EventBus } from '../events.js';
 import type { Channel, IncidentMsg, Notifier } from './notifier.js';
 
-interface Rule {
+export interface Rule {
   id: string;
   name: string;
   kind: RuleKind;
@@ -20,7 +20,7 @@ interface Rule {
   channels: string[];
 }
 
-interface Trigger {
+export interface Trigger {
   subject: string;
   title: string;
   detail?: string | null;
@@ -114,11 +114,102 @@ export class AlertEngine {
           await this.open(ws, r, { subject, title: `${m.rows[0].name} está caída`, detail: e.error, client: e.client, link: '#/monitores' });
         }
       } else if (e.status === 'up') await this.resolve(ws, subject, 'Vuelve a responder');
+      // Lentitud: se avisa cuando supera el umbral de la regla (3 s por defecto).
+      if (e.latencyMs !== null && e.status !== 'down') {
+        const slowSubject = `slow:${e.monitorId}`;
+        for (const r of await this.rulesOf(ws, 'monitor_slow')) {
+          if (!scopeMatches(r.scope, { client: e.client, monitor_id: e.monitorId })) continue;
+          const limit = r.scope.ms ?? 3000;
+          if (e.latencyMs > limit) {
+            const m = await withWorkspace(this.db, ws, (tx) => tx.query<{ name: string }>('SELECT name FROM monitors WHERE id = $1', [e.monitorId]));
+            await this.open(ws, r, {
+              subject: slowSubject,
+              title: `${m.rows[0]?.name ?? 'Una web'} va lenta (${(e.latencyMs / 1000).toFixed(1).replace('.', ',')} s)`,
+              detail: `Tarda más de ${(limit / 1000).toFixed(1).replace('.', ',')} s en responder. Puede ser el servidor o un pico de visitas.`,
+              client: e.client,
+              link: '#/monitores',
+            });
+          } else if (e.latencyMs < limit * 0.8) await this.resolve(ws, slowSubject, 'Vuelve a responder rápido', r.id);
+        }
+      }
+    }
+  }
+
+  /** Servidores (disco, memoria, silencio) y dominios a punto de caducar. */
+  private async periodicPulso() {
+    const { rows: wss } = await this.db.query<{ workspace_id: string }>(
+      "SELECT DISTINCT workspace_id FROM alert_rules WHERE enabled AND kind IN ('host_resource','host_silent','domain_expiring')",
+    );
+    for (const { workspace_id: ws } of wss) {
+      const hosts = await withWorkspace(this.db, ws, (tx) =>
+        tx.query<{ id: string; name: string; client: string; disk_pct: number | null; mem_pct: number | null; last_report_at: Date | null }>(
+          'SELECT id, name, client, disk_pct::float, mem_pct::float, last_report_at FROM hosts',
+        ),
+      );
+      for (const h of hosts.rows) {
+        for (const r of await this.rulesOf(ws, 'host_resource')) {
+          if (!scopeMatches(r.scope, { client: h.client, host_id: h.id })) continue;
+          const limit = r.scope.percent ?? 90;
+          const subject = `host:${h.id}:res`;
+          const worst = Math.max(h.disk_pct ?? 0, h.mem_pct ?? 0);
+          if (h.last_report_at && worst >= limit) {
+            const what = (h.disk_pct ?? 0) >= limit ? `el disco está al ${Math.round(h.disk_pct!)} %` : `la memoria está al ${Math.round(h.mem_pct!)} %`;
+            await this.open(ws, r, { subject, title: `${h.name}: ${what}`, detail: 'Si se llena, la web y la base de datos dejan de funcionar. Libera espacio o amplía el servidor.', client: h.client, link: '#/vps' });
+          } else if (worst < limit - 3) await this.resolve(ws, subject, 'Vuelve a tener margen', r.id);
+        }
+        for (const r of await this.rulesOf(ws, 'host_silent')) {
+          if (!scopeMatches(r.scope, { client: h.client, host_id: h.id })) continue;
+          const mins = (r.scope.hours ?? 0.25) * 60;
+          const subject = `host:${h.id}:silent`;
+          const idle = h.last_report_at ? (Date.now() - h.last_report_at.getTime()) / 60_000 : Infinity;
+          if (idle >= mins && h.last_report_at) {
+            await this.open(ws, r, { subject, title: `El servidor ${h.name} ha dejado de informar`, detail: `Último informe hace ${Math.round(idle)} min. Puede estar apagado o sin red.`, client: h.client, link: '#/vps' });
+          } else if (idle < mins) await this.resolve(ws, subject, 'Vuelve a informar', r.id);
+        }
+      }
+      for (const r of await this.rulesOf(ws, 'domain_expiring')) {
+        const days = r.scope.days ?? 30;
+        const sites = await withWorkspace(this.db, ws, (tx) =>
+          tx.query<{ id: string; name: string; client: string; url: string; domain_expires_at: Date }>('SELECT id, name, client, url, domain_expires_at FROM sites WHERE domain_expires_at IS NOT NULL'),
+        );
+        for (const s of sites.rows) {
+          if (!scopeMatches(r.scope, { client: s.client, site_id: s.id })) continue;
+          const left = Math.floor((s.domain_expires_at.getTime() - Date.now()) / 86_400_000);
+          const subject = `domain:${s.id}`;
+          if (left <= days) {
+            await this.open(ws, r, {
+              subject,
+              title: left < 0 ? `El dominio de ${s.name} ha caducado` : `El dominio de ${s.name} caduca en ${left} día${left === 1 ? '' : 's'}`,
+              detail: 'Si no se renueva, la web y el correo desaparecen. Activa la renovación automática en el registrador.',
+              client: s.client,
+              link: `#/pulso/${s.id}`,
+            });
+          } else await this.resolve(ws, subject, 'Dominio renovado', r.id);
+        }
+      }
+    }
+  }
+
+  /**
+   * Abre una incidencia para las reglas de un tipo cuyo ámbito encaje (Pulso, servidores, dominios…).
+   * `accept` filtra reglas con condiciones propias (p. ej. la gravedad mínima de Pulso).
+   */
+  async fire(
+    ws: string,
+    kind: RuleKind,
+    ev: { client?: string | null; site_id?: string; host_id?: string; monitor_id?: string },
+    t: Trigger,
+    accept: (r: Rule) => boolean = () => true,
+  ) {
+    for (const r of await this.rulesOf(ws, kind)) {
+      if (!scopeMatches(r.scope, ev) || !accept(r)) continue;
+      await this.open(ws, r, t);
     }
   }
 
   // ---------- comprobaciones periódicas ----------
   async periodic() {
+    await this.periodicPulso().catch((err) => this.log.warn({ err }, 'avisos de servidores y dominios'));
     const { rows: workspaces } = await this.db.query<{ workspace_id: string }>(
       "SELECT DISTINCT workspace_id FROM alert_rules WHERE enabled AND kind IN ('cert_expiring','signal_missing')",
     );

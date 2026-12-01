@@ -98,6 +98,14 @@ Las claves de las notificaciones (VAPID) se generan solas en el primer arranque 
 
 En **Tu perfil → Acceso para agentes**, crea un token y sigue el comando que aparece. Lo que Claude pida hacer llega a **Aprobaciones** y a tu móvil.
 
+## 11. Pulso, servidores VPS y Agente Connect
+
+- **Pulso:** no hace falta configurar nada para empezar. Opcional, en `.env`: `PAGESPEED_API_KEY` (más cupo de Google) y `SAFE_BROWSING_API_KEY` (listas negras). Marca «autorizado por contrato» solo en las webs con la cláusula firmada: así se buscan ficheros sensibles.
+- **Visibilidad en IA y Agente Connect con IA:** guarda en **Secretos** `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` o `PERPLEXITY_API_KEY`. Nunca en el `.env`.
+- **Escáner gratuito:** está en `https://connect.nodariatech.es/#/escaner`. Enlázalo desde nodariatech.es. Los contactos llegan a **Pulso → Contactos del escáner** y al móvil.
+- **Servidores VPS:** **Servidores VPS → Añadir servidor** y pega en el servidor (como root) las dos líneas que aparecen. El script solo envía disco, memoria y carga cada minuto.
+- **Agente Connect:** crea el agente, pruébalo en el panel, añade la web de la tienda en «Webs donde puede funcionar» y pega la línea `<script …>` antes de `</body>`.
+
 ## Mantenimiento
 
 ```bash

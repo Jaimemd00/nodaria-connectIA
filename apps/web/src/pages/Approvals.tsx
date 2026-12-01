@@ -1,4 +1,4 @@
-import { Bot, Check, Clock, UserRound, X } from 'lucide-react';
+import { Bot, Check, Clock, UserRound, X, MessageCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { roleAtLeast } from '@nodaria/connect-shared';
 import { Empty, Notice, PageHeader } from '../components/ui';
@@ -13,7 +13,8 @@ interface Approval {
   summary: string;
   reason: string | null;
   requester_label: string;
-  via: 'panel' | 'mcp';
+  via: 'panel' | 'mcp' | 'agent';
+  conversation_id?: string | null;
   status: 'pending' | 'approved' | 'denied' | 'expired' | 'failed';
   decided_by: string | null;
   decided_at: string | null;
@@ -73,12 +74,15 @@ export default function Approvals() {
             {list.map((a) => (
               <li key={a.id} className="panel p-4">
                 <div className="flex flex-wrap items-start gap-3">
-                  <span className={`grid place-items-center size-9 rounded-full ${a.via === 'mcp' ? 'bg-cobalt-soft text-cobalt' : 'bg-sunken text-ink-2'}`} aria-hidden="true">
-                    {a.via === 'mcp' ? <Bot className="size-5" /> : <UserRound className="size-5" />}
+                  <span className={`grid place-items-center size-9 rounded-full ${a.via !== 'panel' ? 'bg-cobalt-soft text-cobalt' : 'bg-sunken text-ink-2'}`} aria-hidden="true">
+                    {a.via === 'agent' ? <MessageCircle className="size-5" /> : a.via === 'mcp' ? <Bot className="size-5" /> : <UserRound className="size-5" />}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="font-medium">{a.summary}</div>
-                    <div className="text-[14px] text-ink-2">Lo pide {a.requester_label}</div>
+                    <div className="text-[14px] text-ink-2">
+                      Lo pide {a.requester_label}
+                      {a.via === 'agent' && a.client && <> · cliente de {a.client} en el chat de la tienda</>}
+                    </div>
                     {a.reason && <p className="mt-1 text-[14px] border-l-2 border-line pl-2 text-ink-2">«{a.reason}»</p>}
                     <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-ink-3">
                       <span className={`rounded px-2 py-0.5 font-medium ${STATUS[a.status].cls}`}>{STATUS[a.status].label}</span>

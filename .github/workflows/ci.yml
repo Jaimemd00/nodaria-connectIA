@@ -34,6 +34,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm --filter @nodaria/connect-shared test
+      - run: pnpm --filter @nodaria/connect-api test
       - run: pnpm build
       - run: pnpm audit --prod --audit-level high
 
@@ -68,6 +69,11 @@ jobs:
       N8N_SYNC_INTERVAL_MS: "2000"
       ALLOW_PRIVATE_MONITORS: "true"
       PUBLIC_URL: http://127.0.0.1:4000
+      # Pulso sin salir a internet: la tienda de pruebas hace también de proveedor de IA.
+      PULSO_PAGESPEED: "false"
+      PULSO_RDAP: "false"
+      OPENAI_BASE_URL: http://127.0.0.1:4300/v1
+      SCANNER_IP_LIMIT: "1000"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -93,3 +99,5 @@ jobs:
           (cd apps/api && npx tsx src/index.ts &)
           npx wait-on -t 30000 http://127.0.0.1:4000/health
       - run: N8N_API_KEY=$(cat /tmp/n8n_key) node scripts/e2e.mjs
+      - name: Pulso, servidores VPS y Agente Connect
+        run: node scripts/e2e-pulso.mjs

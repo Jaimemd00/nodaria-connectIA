@@ -18,6 +18,9 @@ import opsRoutes from './routes/ops.js';
 import secretRoutes from './routes/secrets.js';
 import securityRoutes from './routes/security.js';
 import serverRoutes from './routes/servers.js';
+import pulsoRoutes from './routes/pulso.js';
+import hostRoutes from './routes/hosts.js';
+import shopAgentRoutes from './routes/shop-agents.js';
 import { ShieldError } from './shield.js';
 
 export async function buildApp(deps: Deps) {
@@ -32,7 +35,13 @@ export async function buildApp(deps: Deps) {
   });
 
   await app.register(helmet, { contentSecurityPolicy: false });
-  await app.register(cors, { origin: deps.config.CORS_ORIGIN.split(',').map((s) => s.trim()), credentials: false });
+  // Las rutas públicas (widget del Agente Connect, sello y escáner) se usan desde otras webs: aceptan
+  // cualquier origen, sin credenciales; el agente comprueba después las webs autorizadas de cada tienda.
+  const origins = deps.config.CORS_ORIGIN.split(',').map((s) => s.trim());
+  const OPEN = /^\/v1\/(agent|seal|public)\//;
+  await app.register(cors, {
+    delegator: (req, cb) => cb(null, { origin: OPEN.test(req.url ?? '') ? true : origins, credentials: false }),
+  });
   await app.register(rateLimit, { max: 300, timeWindow: '1 minute' });
   await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
 
@@ -55,7 +64,7 @@ export async function buildApp(deps: Deps) {
     return { ok: shield === 'ok' && db === 'ok', shield, db };
   });
 
-  for (const routes of [authRoutes, accountRoutes, opsRoutes, metricsRoutes, approvalRoutes, mcpRoutes, portalRoutes, memberRoutes, secretRoutes, serverRoutes, n8nRoutes, securityRoutes, liveRoutes]) {
+  for (const routes of [authRoutes, accountRoutes, opsRoutes, pulsoRoutes, hostRoutes, shopAgentRoutes, metricsRoutes, approvalRoutes, mcpRoutes, portalRoutes, memberRoutes, secretRoutes, serverRoutes, n8nRoutes, securityRoutes, liveRoutes]) {
     await app.register(async (scope) => routes(scope, deps));
   }
   return app;

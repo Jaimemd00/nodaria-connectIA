@@ -228,3 +228,27 @@ body {
   .break-inside-avoid { break-inside: avoid; }
   a { color: inherit; text-decoration: none; }
 }
+
+/* ---------- Pulso ---------- */
+/* La línea de pulso se dibuja una vez al abrir la web analizada: es el único movimiento que no pide el usuario. */
+@media (prefers-reduced-motion: no-preference) {
+  /* Se descubre de izquierda a derecha, como un monitor que va trazando el latido. */
+  .pulse-draw {
+    clip-path: inset(0 100% 0 0);
+    animation: pulse-draw 1.4s cubic-bezier(0.65, 0, 0.35, 1) 0.15s forwards;
+  }
+  @keyframes pulse-draw {
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+  .pulse-dot {
+    opacity: 0;
+    animation: pulse-dot 0.3s ease-out 1.3s forwards;
+  }
+  @keyframes pulse-dot {
+    to {
+      opacity: 1;
+    }
+  }
+}

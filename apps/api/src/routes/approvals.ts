@@ -17,9 +17,9 @@ export default async function approvalRoutes(app: FastifyInstance, deps: Deps) {
     const q = z.object({ status: z.enum(['pending', 'all']).default('pending') }).parse(req.query);
     const { rows } = await withWorkspace(db, req.user.workspaceId, (tx) =>
       tx.query(
-        `SELECT a.id, a.action, a.instance_id, i.client, a.target, a.summary, a.reason, a.requester_label, a.via, a.status,
-                a.decided_by, a.decided_at, a.result, a.created_at, a.expires_at
-           FROM approvals a JOIN n8n_instances i ON i.id = a.instance_id
+        `SELECT a.id, a.action, a.instance_id, COALESCE(a.client, i.client) AS client, a.target, a.summary, a.reason, a.requester_label, a.via, a.status,
+                a.decided_by, a.decided_at, a.result, a.created_at, a.expires_at, a.conversation_id
+           FROM approvals a LEFT JOIN n8n_instances i ON i.id = a.instance_id
           WHERE ($1 = 'all' OR (a.status = 'pending' AND a.expires_at > now()))
           ORDER BY a.created_at DESC LIMIT 100`,
         [q.status],

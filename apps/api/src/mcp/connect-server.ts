@@ -36,7 +36,7 @@ export function buildConnectServer(deps: Deps, p: McpPrincipal) {
     { name: 'nodaria-connect-ia', version: '1.0.0' },
     {
       instructions:
-        'Panel de operaciones de Nodaria Tech: n8n, webs, señales de negocio, incidencias e informes de cada cliente. ' +
+        'Panel de operaciones de Nodaria Tech: n8n, webs, señales de negocio, incidencias, informes, la nota Pulso (seguridad, SEO, velocidad, legal, IA) y el Agente Connect de cada cliente. ' +
         'Empieza por resumen_operaciones. Las herramientas pedir_* no ejecutan nada por sí solas: crean una petición que aprueba un humano. ' +
         'Responde siempre en español.',
     },
@@ -266,6 +266,107 @@ export function buildConnectServer(deps: Deps, p: McpPrincipal) {
         [aprobacion_id],
       );
       return a ? json(a) : fail('No existe esa petición');
+    },
+  );
+
+  // ---------------- Pulso y Agente Connect ----------------
+  const siteOf = async (cliente: string) =>
+    q<{ id: string; name: string; url: string; score: number | null; pillars: Record<string, number> | null; last_scan_at: string | null }>(
+      'SELECT id, name, url, score, pillars, last_scan_at FROM sites WHERE client = $1 ORDER BY name',
+      [cliente],
+    );
+  const findingsOf = (siteId: string, where = "severity <> 'ok'") =>
+    q<{ pilar: string; clave: string; gravedad: string; que_pasa: string; riesgo: string; arreglo: string; dato: string | null }>(
+      `SELECT pillar AS pilar, key AS clave, severity AS gravedad, title AS que_pasa, risk AS riesgo, fix AS arreglo, evidence AS dato FROM pulso_findings
+        WHERE scan_id = (SELECT id FROM pulso_scans WHERE site_id = $1 AND status = 'done' ORDER BY started_at DESC LIMIT 1) AND ${where}
+        ORDER BY array_position(ARRAY['critica','alta','media','leve','ok'], severity), impact DESC NULLS LAST`,
+      [siteId],
+    );
+
+  server.registerTool(
+    'pulso_cliente',
+    {
+      description: 'Nota Pulso (0–100) de las webs de un cliente, por pilares (operación, seguridad, velocidad, SEO, legal, IA), con su evolución y las 5 mejoras más rentables.',
+      inputSchema: z.object({ cliente: z.string() }),
+      annotations: read,
+    },
+    async ({ cliente }) => {
+      audit('pulso_cliente', { cliente });
+      const sites = await siteOf(cliente);
+      if (!sites.length) return fail(`${cliente} no tiene webs en Pulso. Añádelas en Connect IA → Pulso.`);
+      const out = [];
+      for (const s of sites) {
+        const hist = await q<{ nota: number; fecha: string }>("SELECT score AS nota, finished_at AS fecha FROM pulso_scans WHERE site_id = $1 AND status = 'done' ORDER BY started_at DESC LIMIT 6", [s.id]);
+        out.push({ web: s.name, url: s.url, nota: s.score, pilares: s.pillars, ultimo_analisis: s.last_scan_at, evolucion: hist.reverse(), mejoras: (await findingsOf(s.id)).slice(0, 5) });
+      }
+      return json(out);
+    },
+  );
+
+  server.registerTool(
+    'avisos_seguridad',
+    { description: 'Avisos de seguridad de las webs de un cliente (críticos, altos, medios y leves), con el riesgo y cómo se arregla.', inputSchema: z.object({ cliente: z.string() }), annotations: read },
+    async ({ cliente }) => {
+      audit('avisos_seguridad', { cliente });
+      const sites = await siteOf(cliente);
+      if (!sites.length) return fail(`${cliente} no tiene webs en Pulso.`);
+      return json(await Promise.all(sites.map(async (s) => ({ web: s.name, avisos: await findingsOf(s.id, "pillar = 'seguridad' AND severity <> 'ok'") }))));
+    },
+  );
+
+  server.registerTool(
+    'mejoras_seo',
+    { description: 'Problemas de SEO y velocidad de las webs de un cliente, ordenados por impacto, para decidir qué hacer este mes.', inputSchema: z.object({ cliente: z.string() }), annotations: read },
+    async ({ cliente }) => {
+      audit('mejoras_seo', { cliente });
+      const sites = await siteOf(cliente);
+      if (!sites.length) return fail(`${cliente} no tiene webs en Pulso.`);
+      return json(await Promise.all(sites.map(async (s) => ({ web: s.name, mejoras: await findingsOf(s.id, "pillar IN ('seo','rendimiento') AND severity <> 'ok'") }))));
+    },
+  );
+
+  server.registerTool(
+    'visibilidad_ia',
+    { description: 'Si ChatGPT, Claude, Gemini o Perplexity recomiendan al cliente en sus preguntas locales, y a qué competidores nombran.', inputSchema: z.object({ cliente: z.string() }), annotations: read },
+    async ({ cliente }) => {
+      audit('visibilidad_ia', { cliente });
+      const sites = await siteOf(cliente);
+      if (!sites.length) return fail(`${cliente} no tiene webs en Pulso.`);
+      const out = [];
+      for (const s of sites) {
+        const runs = await q(
+          `SELECT q.question AS pregunta, r.provider AS asistente, r.mentioned AS te_nombra, r.position AS posicion, r.competitors AS competidores, r.at AS fecha
+             FROM pulso_ai_runs r JOIN pulso_ai_questions q ON q.id = r.question_id WHERE r.site_id = $1 AND r.error IS NULL ORDER BY r.at DESC LIMIT 40`,
+          [s.id],
+        );
+        out.push({ web: s.name, mediciones: runs });
+      }
+      return json(out);
+    },
+  );
+
+  server.registerTool(
+    'agente_tienda',
+    { description: 'Actividad del Agente Connect (el asistente de la tienda) de un cliente este mes: conversaciones, resueltas solas, pases a persona, coste y las preguntas más recientes.', inputSchema: z.object({ cliente: z.string() }), annotations: read },
+    async ({ cliente }) => {
+      audit('agente_tienda', { cliente });
+      const agents = await q<{ id: string; name: string; enabled: boolean; provider: string }>('SELECT id, name, enabled, provider FROM shop_agents WHERE client = $1', [cliente]);
+      if (!agents.length) return fail(`${cliente} no tiene Agente Connect.`);
+      const out = [];
+      for (const a of agents) {
+        const [stats] = await q(
+          `SELECT count(*)::int AS conversaciones, count(*) FILTER (WHERE status <> 'handoff')::int AS resueltas_solas, count(*) FILTER (WHERE status = 'handoff')::int AS pasadas_a_persona,
+                  coalesce(sum(ai_cost),0)::float AS coste_ia FROM shop_agent_conversations WHERE agent_id = $1 AND started_at >= date_trunc('month', now())`,
+          [a.id],
+        );
+        const preguntas = await q(
+          `SELECT left(m.content, 140) AS pregunta, m.at AS fecha FROM shop_agent_messages m JOIN shop_agent_conversations c ON c.id = m.conversation_id
+            WHERE c.agent_id = $1 AND m.role = 'visitor' ORDER BY m.id DESC LIMIT 15`,
+          [a.id],
+        );
+        out.push({ agente: a.name, activo: a.enabled, modo: a.provider === 'basic' ? 'básico (sin IA)' : a.provider, este_mes: stats, preguntas_recientes: preguntas });
+      }
+      return json(out);
     },
   );
 

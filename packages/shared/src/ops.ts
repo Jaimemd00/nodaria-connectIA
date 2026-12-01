@@ -56,7 +56,18 @@ export const SignalBody = z.object({
 });
 
 // ---------- avisos ----------
-export const RULE_KINDS = ['execution_failed', 'instance_down', 'monitor_down', 'cert_expiring', 'signal_missing'] as const;
+export const RULE_KINDS = [
+  'execution_failed',
+  'instance_down',
+  'monitor_down',
+  'cert_expiring',
+  'signal_missing',
+  'monitor_slow',
+  'domain_expiring',
+  'host_resource',
+  'host_silent',
+  'pulso_finding',
+] as const;
 export type RuleKind = (typeof RULE_KINDS)[number];
 export const SEVERITIES = ['info', 'warning', 'critical'] as const;
 export type Severity = (typeof SEVERITIES)[number];
@@ -70,6 +81,14 @@ export const RuleScope = z.object({
   event: z.string().regex(EVENT_NAME).optional(),
   hours: z.coerce.number().min(0.25).max(24 * 30).optional(),
   days: z.coerce.number().int().min(1).max(90).optional(),
+  /** Webs lentas: milisegundos a partir de los cuales se avisa. */
+  ms: z.coerce.number().int().min(500).max(60_000).optional(),
+  /** Servidores: porcentaje de disco o memoria a partir del que se avisa. */
+  percent: z.coerce.number().min(50).max(100).optional(),
+  host_id: z.string().uuid().optional(),
+  site_id: z.string().uuid().optional(),
+  /** Pulso: gravedad mínima que avisa (por defecto, solo lo crítico). */
+  min_severity: z.enum(['critica', 'alta']).optional(),
 });
 export type RuleScope = z.infer<typeof RuleScope>;
 
@@ -111,11 +130,21 @@ export const RULE_LABEL: Record<RuleKind, string> = {
   monitor_down: 'Una web o API cae',
   cert_expiring: 'Un certificado SSL va a caducar',
   signal_missing: 'Deja de llegar una señal',
+  monitor_slow: 'Una web va lenta',
+  domain_expiring: 'Un dominio va a caducar',
+  host_resource: 'Un servidor se queda sin disco o memoria',
+  host_silent: 'Un servidor deja de informar',
+  pulso_finding: 'Pulso detecta un problema grave',
 };
 
 /** ¿Encaja un evento con el ámbito de una regla? Los campos vacíos del ámbito significan «cualquiera». */
-export function scopeMatches(scope: RuleScope, ev: { client?: string | null; instance_id?: string; workflow_id?: string; monitor_id?: string }) {
+export function scopeMatches(
+  scope: RuleScope,
+  ev: { client?: string | null; instance_id?: string; workflow_id?: string; monitor_id?: string; host_id?: string; site_id?: string },
+) {
   if (scope.client && scope.client !== ev.client) return false;
+  if (scope.host_id && scope.host_id !== ev.host_id) return false;
+  if (scope.site_id && scope.site_id !== ev.site_id) return false;
   if (scope.instance_id && scope.instance_id !== ev.instance_id) return false;
   if (scope.workflow_id && scope.workflow_id !== ev.workflow_id) return false;
   if (scope.monitor_id && scope.monitor_id !== ev.monitor_id) return false;

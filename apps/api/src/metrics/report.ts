@@ -47,6 +47,12 @@ export interface MonthlyReport {
   incidents: { title: string; severity: string; opened_at: string; resolved_at: string | null; minutes: number | null }[];
   mttr_minutes: number | null;
   signals: { source: string; event: string; count: number; sum: number | null }[];
+  /** Pulso de cada web del cliente: nota al cerrar el mes, la del mes anterior y lo más urgente. */
+  pulso: {
+    sites: { name: string; url: string; score: number | null; previous: number | null; pillars: Record<string, number> | null; counts: Record<string, number> | null; top: { title: string; severity: string; pillar: string }[] }[];
+  };
+  /** Lo que ha hecho el Agente Connect este mes (si el cliente lo tiene). */
+  agent: { conversations: number; solved_alone: number; handoffs: number; products_shown: number; approvals: number; ai_cost: number; minutes_saved: number } | null;
 }
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -185,6 +191,44 @@ export async function monthlyReport(db: Db, workspaceId: string, clientName: str
       signals: sum(prevSignals, (s) => s.count),
     };
 
+    // ---------- Pulso ----------
+    const pulsoSites = await tx.query<{ id: string; name: string; url: string; score: number | null; pillars: Record<string, number> | null; counts: Record<string, number> | null; scan_id: string | null; previous: number | null }>(
+      `SELECT s.id, s.name, s.url, cur.score, cur.pillars, cur.counts, cur.id AS scan_id,
+              (SELECT score FROM pulso_scans p WHERE p.site_id = s.id AND p.status = 'done' AND p.finished_at < $2::date ORDER BY p.started_at DESC LIMIT 1) AS previous
+         FROM sites s
+         LEFT JOIN LATERAL (SELECT id, score, pillars, counts FROM pulso_scans p WHERE p.site_id = s.id AND p.status = 'done' AND p.finished_at < $3::date ORDER BY p.started_at DESC LIMIT 1) cur ON true
+        WHERE s.client = $1 ORDER BY s.name`,
+      [client.name, cur.start_day, cur.stop_day],
+    );
+    const pulso: MonthlyReport['pulso'] = { sites: [] };
+    for (const ps of pulsoSites.rows) {
+      const top = ps.scan_id
+        ? (
+            await tx.query<{ title: string; severity: string; pillar: string }>(
+              `SELECT title, severity, pillar FROM pulso_findings WHERE scan_id = $1 AND severity <> 'ok'
+                ORDER BY array_position(ARRAY['critica','alta','media','leve'], severity), impact DESC NULLS LAST LIMIT 5`,
+              [ps.scan_id],
+            )
+          ).rows
+        : [];
+      pulso.sites.push({ name: ps.name, url: ps.url, score: ps.score, previous: ps.previous, pillars: ps.pillars, counts: ps.counts, top });
+    }
+
+    // ---------- Agente Connect ----------
+    const ag = await tx.query<{ n: number; conversations: number; solved_alone: number; handoffs: number; products_shown: number; ai_cost: number; approvals: number }>(
+      `SELECT (SELECT count(*)::int FROM shop_agents WHERE client = $1) AS n,
+              count(c.id)::int AS conversations, count(c.id) FILTER (WHERE c.status <> 'handoff')::int AS solved_alone,
+              count(c.id) FILTER (WHERE c.status = 'handoff')::int AS handoffs, coalesce(sum(c.products_shown),0)::int AS products_shown,
+              coalesce(sum(c.ai_cost),0)::float AS ai_cost,
+              (SELECT count(*)::int FROM approvals ap WHERE ap.action = 'agent.request' AND ap.client = $1 AND ap.created_at >= $2::date AND ap.created_at < $3::date) AS approvals
+         FROM shop_agent_conversations c JOIN shop_agents a ON a.id = c.agent_id
+        WHERE a.client = $1 AND c.started_at >= $2::date AND c.started_at < $3::date`,
+      [client.name, cur.start_day, cur.stop_day],
+    );
+    const agr = ag.rows[0];
+    // Cada conversación resuelta sin persona ahorra unos 4 minutos de atención.
+    const agent = agr && agr.n ? { conversations: agr.conversations, solved_alone: agr.solved_alone, handoffs: agr.handoffs, products_shown: agr.products_shown, approvals: agr.approvals, ai_cost: Math.round(agr.ai_cost * 100) / 100, minutes_saved: agr.solved_alone * 4 } : null;
+
     return {
       client,
       company: { name: ws.name, legal_name: ws.legal_name, website: ws.website, contact_email: ws.contact_email, currency: ws.currency, hourly_rate: ws.hourly_rate },
@@ -211,6 +255,8 @@ export async function monthlyReport(db: Db, workspaceId: string, clientName: str
       incidents,
       mttr_minutes: resolvedMins.length ? Math.round(resolvedMins.reduce((a, b) => a + b, 0) / resolvedMins.length) : null,
       signals,
+      pulso,
+      agent,
     };
   });
 }

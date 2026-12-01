@@ -11,6 +11,8 @@ import type { AlertEngine } from './ops/alerts.js';
 import type { MonitorRunner } from './ops/monitors.js';
 import type { Notifier } from './ops/notifier.js';
 import type { PushService } from './ops/push.js';
+import type { PulsoEngine } from './pulso/engine.js';
+import type { ShopAgentService } from './agent/service.js';
 
 export interface Deps {
   config: Config;
@@ -26,4 +28,6 @@ export interface Deps {
   alerts: AlertEngine;
   monitors: MonitorRunner;
   actions: ActionService;
+  pulso: PulsoEngine;
+  agents: ShopAgentService;
 }

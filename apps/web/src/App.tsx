@@ -28,11 +28,19 @@ import Security from './pages/Security';
 import Servers from './pages/Servers';
 import WorkflowView from './pages/WorkflowView';
 import Workflows from './pages/Workflows';
+import Pulso from './pages/Pulso';
+import PulsoSite from './pages/PulsoSite';
+import Hosts from './pages/Hosts';
+import ShopAgents from './pages/ShopAgents';
+import Scanner from './pages/Scanner';
+import Seal from './pages/Seal';
 
 
 
 export default function App() {
   const session = useAuth((s) => s.session);
+  // Se vuelve a pintar al cambiar la dirección, para las páginas públicas (escáner, sello, portal).
+  useRoute();
   useEffect(() => {
     if (!session) return;
     const a = startLive();
@@ -49,9 +57,12 @@ export default function App() {
     if (restoring) void restoreSession().finally(() => setRestoring(false));
   }, []);
 
-  // Portal del cliente: página pública con su propio enlace, sin sesión.
+  // Páginas públicas, sin sesión: portal del cliente, escáner gratuito y sello «Web verificada».
   const portal = location.hash.match(/^#\/portal\/([A-Za-z0-9_-]{20,80})/);
   if (portal) return <Portal token={portal[1]} />;
+  if (/^#\/escaner\/?$/.test(location.hash)) return <Scanner />;
+  const seal = location.hash.match(/^#\/sello\/([A-Za-z0-9_-]{10,60})/);
+  if (seal) return <Seal token={seal[1]} />;
 
   if (restoring) return <div className="h-full grid place-items-center text-ink-3">Entrando…</div>;
   if (!session) return <Login />;
@@ -66,6 +77,7 @@ function Shell() {
   const pendingApprovals = useLive((s) => s.pendingApprovals);
   const [theme, toggleTheme] = useTheme();
   const editing = section === 'workflows' && a && b;
+
 
   return (
     <div className="flex h-full flex-col md:flex-row">
@@ -143,6 +155,10 @@ function Shell() {
         {section === 'clientes' && <Clients />}
         {section === 'informes' && <Reports />}
         {section === 'monitores' && <Monitors />}
+        {section === 'pulso' && (!a || a === 'arreglos' || a === 'contactos') && <Pulso tab={a ?? ''} key={a ?? ''} />}
+        {section === 'pulso' && a && a !== 'arreglos' && a !== 'contactos' && <PulsoSite id={a} key={a} />}
+        {section === 'agente' && <ShopAgents id={a} conversation={b} key={a ?? ''} />}
+        {section === 'vps' && <Hosts />}
         {section === 'senales' && <Signals />}
         {section === 'empresa' && <Company />}
         {section === 'equipo' && <Team />}

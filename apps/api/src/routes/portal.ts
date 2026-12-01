@@ -4,7 +4,7 @@
  * y el informe del mes. Nunca enseña identificadores internos, claves ni datos de las ejecuciones.
  */
 import { randomBytes } from 'node:crypto';
-import { MONTH } from '@nodaria/connect-shared';
+import { fixPrice, MONTH, topActions } from '@nodaria/connect-shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticate, requireRole } from '../auth.js';
@@ -12,6 +12,7 @@ import { withWorkspace } from '../db.js';
 import type { Deps } from '../deps.js';
 import { monthlyReport } from '../metrics/report.js';
 import { sha256 } from './account.js';
+import { createFixRequest, latestFindings } from './pulso.js';
 
 export default async function portalRoutes(app: FastifyInstance, deps: Deps) {
   const { db, verifier, shield, config } = deps;
@@ -68,7 +69,32 @@ export default async function portalRoutes(app: FastifyInstance, deps: Deps) {
           WHERE client = $1 AND (status <> 'resolved' OR resolved_at > now() - interval '7 days') ORDER BY opened_at DESC LIMIT 10`,
         [c.name],
       );
-      return { webs: webs.rows, automations: autos.rows, incidents: incidents.rows };
+      // Pulso: la nota de cada web y las mejoras, sin identificadores internos.
+      const sites = await tx.query<{ id: string; name: string; url: string; score: number | null; pillars: Record<string, number> | null; last_scan_at: Date | null; seal_enabled: boolean; seal_token: string | null; fix_prices: Record<string, number> | null }>(
+        'SELECT id, name, url, score, pillars, last_scan_at, seal_enabled, seal_token, fix_prices FROM sites WHERE client = $1 ORDER BY name',
+        [c.name],
+      );
+      const pulso = [];
+      for (const s of sites.rows) {
+        const findings = await latestFindings(tx, s.id);
+        const hist = await tx.query<{ score: number; at: Date }>("SELECT score, finished_at AS at FROM pulso_scans WHERE site_id = $1 AND status = 'done' ORDER BY started_at", [s.id]);
+        const open = await tx.query<{ finding_key: string }>("SELECT finding_key FROM pulso_fix_requests WHERE site_id = $1 AND status IN ('new','accepted')", [s.id]);
+        const requested = new Set(open.rows.map((r) => r.finding_key));
+        const problems = findings.filter((f) => f.severity !== 'ok');
+        pulso.push({
+          name: s.name,
+          url: s.url,
+          score: s.score,
+          pillars: s.pillars,
+          last_scan_at: s.last_scan_at,
+          history: hist.rows,
+          counts: Object.fromEntries(['critica', 'alta', 'media', 'leve'].map((k) => [k, problems.filter((f) => f.severity === k).length])),
+          actions: topActions(problems, 5).map((f) => ({ key: f.key, pillar: f.pillar, severity: f.severity, title: f.title, risk: f.risk, fix: f.fix, price: fixPrice(f.key, s.fix_prices), requested: requested.has(f.key) })),
+          good: findings.filter((f) => f.severity === 'ok').slice(0, 8).map((f) => ({ pillar: f.pillar, title: f.title })),
+          seal_url: s.seal_enabled && s.seal_token ? `${config.PUBLIC_URL.replace(/\/$/, '')}/#/sello/${s.seal_token}` : null,
+        });
+      }
+      return { webs: webs.rows, automations: autos.rows, incidents: incidents.rows, pulso: { sites: pulso } };
     });
     const m = month ?? new Date().toISOString().slice(0, 7);
     const report = await monthlyReport(db, ws, c.name, m);
@@ -82,5 +108,19 @@ export default async function portalRoutes(app: FastifyInstance, deps: Deps) {
       ...now,
       report,
     };
+  });
+
+  /** El cliente pide desde su portal que Nodaria arregle una de sus mejoras. */
+  app.post('/v1/portal/:token/fix', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const { token } = z.object({ token: z.string().min(20).max(80) }).parse(req.params);
+    const b = z.object({ site: z.coerce.number().int().min(0).max(50), key: z.string().min(3).max(80) }).parse(req.body);
+    const { rows } = await db.query<{ workspace_id: string; name: string }>('SELECT workspace_id, name FROM clients WHERE portal_token_hash = $1', [sha256(token)]);
+    const c = rows[0];
+    if (!c) return reply.code(404).send({ error: 'Este enlace no existe o ya no está activo.' });
+    const site = await withWorkspace(db, c.workspace_id, (tx) => tx.query<{ id: string }>('SELECT id FROM sites WHERE client = $1 ORDER BY name OFFSET $2 LIMIT 1', [c.name, b.site]));
+    if (!site.rows[0]) return reply.code(404).send({ error: 'No encuentro esa web' });
+    const r = await createFixRequest(db, c.workspace_id, site.rows[0].id, b.key, 'portal', deps.push, config.PUBLIC_URL.replace(/\/$/, ''));
+    if (!r) return reply.code(404).send({ error: 'Esa mejora ya no aparece en el último análisis' });
+    return { ok: true, price: r.price };
   });
 }
