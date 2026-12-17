@@ -343,9 +343,15 @@ export class ShopAgentService {
       await this.addMessage(ws, conversationId, 'agent', a.greeting);
     }
     await this.addMessage(ws, conversationId, 'visitor', input.message);
-    if (a.notify_url && input.conversationId === conversationId) {
+    // Si la conversación ya la lleva una persona, el asistente no se mete: avisa de que se lo pasa a la tienda.
+    if (input.conversationId === conversationId) {
       const st = await withWorkspace(this.db, ws, (tx) => tx.query<{ status: string }>('SELECT status FROM shop_agent_conversations WHERE id = $1', [conversationId]));
-      if (st.rows[0]?.status === 'handoff') this.notifyShop(a, { event: 'mensaje', conversationId: conversationId!, texto: input.message.slice(0, 300) }).catch(() => {});
+      if (st.rows[0]?.status === 'handoff') {
+        this.notifyShop(a, { event: 'mensaje', conversationId: conversationId!, texto: input.message.slice(0, 300) }).catch(() => {});
+        const reply = 'Se lo paso a la tienda: te responden aquí mismo en cuanto puedan. 🙂';
+        const lastId = await this.addMessage(ws, conversationId, 'agent', reply);
+        return { conversationId: conversationId!, token, reply, products: [], lastId, handoff: true, pending: false };
+      }
     }
 
     const history = await withWorkspace(this.db, ws, (tx) =>

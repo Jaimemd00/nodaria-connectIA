@@ -239,16 +239,21 @@ export default async function shopAgentRoutes(app: FastifyInstance, deps: Deps) 
     const q = z.object({ status: z.enum(['all', 'open', 'handoff', 'resolved']).default('all') }).parse(req.query);
     const { rows } = await ws(a.workspace_id, (tx) =>
       tx.query(
-        `SELECT c.id, c.status, c.messages, c.page, c.started_at, c.last_at,
-                (SELECT content FROM shop_agent_messages m WHERE m.conversation_id = c.id AND m.role = 'visitor' ORDER BY id LIMIT 1) AS first_question,
-                (SELECT row_to_json(x) FROM (SELECT role, content, at FROM shop_agent_messages m WHERE m.conversation_id = c.id ORDER BY id DESC LIMIT 1) x) AS last_message
-           FROM shop_agent_conversations c
-          WHERE c.agent_id = $1 AND ($2 = 'all' OR c.status = $2)
-          ORDER BY (c.status = 'handoff') DESC, c.last_at DESC LIMIT 100`,
+        `SELECT * FROM (
+           SELECT c.id, c.status, c.messages, c.page, c.started_at, c.last_at,
+                  (SELECT content FROM shop_agent_messages m WHERE m.conversation_id = c.id AND m.role = 'visitor' ORDER BY id LIMIT 1) AS first_question,
+                  (SELECT content FROM shop_agent_messages m WHERE m.conversation_id = c.id AND m.role = 'visitor' ORDER BY id DESC LIMIT 1) AS last_visitor,
+                  (SELECT row_to_json(x) FROM (SELECT role, content, at FROM shop_agent_messages m WHERE m.conversation_id = c.id ORDER BY id DESC LIMIT 1) x) AS last_message,
+                  -- espera respuesta: pasada a persona y la clienta ha escrito después de la última respuesta de la tienda
+                  (c.status = 'handoff' AND coalesce((SELECT max(id) FROM shop_agent_messages m WHERE m.conversation_id = c.id AND m.role = 'visitor'), 0)
+                                          > coalesce((SELECT max(id) FROM shop_agent_messages m WHERE m.conversation_id = c.id AND m.role = 'owner'), 0)) AS needs_reply
+             FROM shop_agent_conversations c
+            WHERE c.agent_id = $1 AND ($2 = 'all' OR c.status = $2)) t
+          ORDER BY needs_reply DESC, last_at DESC LIMIT 100`,
         [a.id, q.status],
       ),
     );
-    const waiting = rows.filter((r: { status: string }) => r.status === 'handoff').length;
+    const waiting = rows.filter((r: { needs_reply: boolean }) => r.needs_reply).length;
     reply.header('cache-control', 'no-store');
     return { agent: { name: a.name, client: a.client }, waiting, conversations: rows };
   });
