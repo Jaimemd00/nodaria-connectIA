@@ -95,6 +95,8 @@ interface AgentFull {
   secret_name: string | null;
   catalog_url: string | null;
   order_webhook_url: string | null;
+  notify_url: string | null;
+  inbox_token_hint: string | null;
   color: string;
   enabled: boolean;
   retention_days: number;
@@ -123,6 +125,7 @@ function AgentForm({ agent, onDone, onCancel }: { agent?: AgentFull; onDone: (id
       secret_name: provider === 'basic' ? null : get('secret_name') || null,
       catalog_url: get('catalog_url') || null,
       order_webhook_url: get('order_webhook_url') || null,
+      notify_url: get('notify_url') || null,
       allowed_origins: get('allowed_origins').split(/[\s,]+/).filter(Boolean),
       color: get('color'),
       retention_days: Number(get('retention_days')),
@@ -170,6 +173,10 @@ function AgentForm({ agent, onDone, onCancel }: { agent?: AgentFull; onDone: (id
         <input id="a-order" name="order_webhook_url" type="url" className="input" defaultValue={agent?.order_webhook_url ?? ''} placeholder="https://n8n.cliente.es/webhook/pedido" />
       </div>
       <div className="md:col-span-2">
+        <label className="label" htmlFor="a-notify">Aviso a la web de la tienda <span className="text-ink-3 font-normal">(opcional: si tiene bandeja propia)</span></label>
+        <input id="a-notify" name="notify_url" type="url" className="input" defaultValue={agent?.notify_url ?? ''} placeholder="https://tienda.es/api/connect/aviso-chat" />
+      </div>
+      <div>
         <label className="label" htmlFor="a-orig">Webs donde puede funcionar <span className="text-ink-3 font-normal">(separadas por comas)</span></label>
         <input id="a-orig" name="allowed_origins" className="input" defaultValue={agent?.allowed_origins.join(', ')} placeholder="https://modaglobo.es, https://www.modaglobo.es" />
       </div>
@@ -347,6 +354,7 @@ function AgentDetail({ id, conversation }: { id: string; conversation?: string }
 
         <aside className="grid gap-8 content-start">
           <Preview agent={a} />
+          {roleAtLeast(role, 'admin') && <Bandeja agentId={a.id} hint={a.inbox_token_hint} notifyUrl={a.notify_url} reload={load} />}
           <section>
             <h2 className="text-[19px] font-semibold">Instalar en la web</h2>
             <p className="text-[14px] text-ink-2">Pega esta línea antes de <span className="code">&lt;/body&gt;</span>. Solo funciona en las webs autorizadas{a.allowed_origins.length ? `: ${a.allowed_origins.join(', ')}` : ' (ninguna todavía: añádelas en la configuración)'}.</p>
@@ -497,6 +505,51 @@ function Preview({ agent }: { agent: AgentFull }) {
         {['¿Tenéis vestidos en talla 6?', '¿Cuánto tarda el envío?', '¿Me hacéis un descuento?', 'Quiero hablar con una persona'].map((q) => (
           <button key={q} type="button" className="rounded-full bg-sunken px-2.5 h-7 text-[12.5px] text-ink-2 hover:text-ink" onClick={() => setText(q)}>{q}</button>
         ))}
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- bandeja en la web de la tienda
+/** Clave para que la web de la propia tienda lea y conteste las conversaciones de ESTE agente (y nada más). */
+function Bandeja({ agentId, hint, notifyUrl, reload }: { agentId: string; hint: string | null; notifyUrl: string | null; reload: () => void }) {
+  const [token, setToken] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState('');
+  async function crear() {
+    if (hint && !confirm('La clave actual dejará de funcionar. ¿Crear otra?')) return;
+    try {
+      const r = await api<{ token: string }>('POST', `/v1/shop-agents/${agentId}/inbox-token`);
+      setToken(r.token);
+      reload();
+    } catch (e) { setError((e as Error).message); }
+  }
+  async function revocar() {
+    if (!confirm('La web de la tienda dejará de ver las conversaciones. ¿Revocar la clave?')) return;
+    await api('DELETE', `/v1/shop-agents/${agentId}/inbox-token`).catch((e) => setError(e.message));
+    setToken('');
+    reload();
+  }
+  return (
+    <section>
+      <h2 className="text-[19px] font-semibold">Bandeja en la web de la tienda</h2>
+      <p className="text-[14px] text-ink-2">Para que la tienda conteste sus mensajes desde su propio panel, sin entrar en Connect IA. La clave solo da acceso a las conversaciones de este agente.</p>
+      {error && <div className="mt-2"><Notice>{error}</Notice></div>}
+      {token ? (
+        <div className="mt-3 panel p-3">
+          <p className="text-[13px] text-ink-2">Cópiala ahora: no se vuelve a mostrar.</p>
+          <pre className="code mt-2 whitespace-pre-wrap break-all">{token}</pre>
+          <button className="btn btn-line h-8 text-[13px] mt-2" onClick={() => { void navigator.clipboard?.writeText(token); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>
+            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {copied ? 'Copiada' : 'Copiar'}
+          </button>
+        </div>
+      ) : (
+        <p className="mt-3 text-[14px]">{hint ? <>Clave activa: <span className="code">inb_…{hint}</span></> : 'Sin clave todavía.'}</p>
+      )}
+      <p className="mt-2 text-[13px] text-ink-3">{notifyUrl ? `Avisos a: ${notifyUrl}` : 'Sin dirección de aviso: ponla en la configuración para que la tienda reciba un email cuando alguien pida hablar con una persona.'}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button className="btn btn-line h-8 text-[13px]" onClick={crear}><Plus className="size-3.5" /> {hint ? 'Crear otra clave' : 'Crear clave de bandeja'}</button>
+        {hint && <button className="btn btn-ghost h-8 text-[13px] text-err" onClick={revocar}><Trash2 className="size-3.5" /> Revocar</button>}
       </div>
     </section>
   );

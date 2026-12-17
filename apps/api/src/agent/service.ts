@@ -8,7 +8,7 @@
  * - Siempre se presenta como asistente virtual (IA) y puede pasar la conversación a una persona.
  * - Las conversaciones se borran solas pasado el plazo de conservación de cada agente.
  */
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { fold } from '@nodaria/connect-shared';
 import type { FastifyBaseLogger } from 'fastify';
 import { chatWithTools, costOf, DEFAULT_MODELS, type LlmTurn, type ToolCall, type ToolDef } from '../ai/llm.js';
@@ -41,13 +41,16 @@ export interface AgentRow {
   secret_name: string | null;
   catalog_url: string | null;
   order_webhook_url: string | null;
+  notify_url: string | null;
+  inbox_token_hash: string | null;
+  inbox_token_hint: string | null;
   color: string;
   enabled: boolean;
   retention_days: number;
   monthly_cap_eur: number;
 }
 const AGENT_COLS =
-  'id, workspace_id, client, name, public_key, allowed_origins, greeting, knowledge, handoff_text, provider, model, secret_name, catalog_url, order_webhook_url, color, enabled, retention_days, monthly_cap_eur::float';
+  'id, workspace_id, client, name, public_key, allowed_origins, greeting, knowledge, handoff_text, provider, model, secret_name, catalog_url, order_webhook_url, notify_url, inbox_token_hash, inbox_token_hint, color, enabled, retention_days, monthly_cap_eur::float';
 
 export interface Product {
   sku: string;
@@ -269,6 +272,26 @@ export class ShopAgentService {
     return out.filter((p) => p.name);
   }
 
+  /**
+   * Aviso a la web de la tienda (bandeja propia): POST JSON firmado con HMAC-SHA256, cuya clave es la huella
+   * (sha256 en hex) de la clave de bandeja. Solo si la tienda tiene bandeja y dirección de aviso.
+   */
+  async notifyShop(a: AgentRow, payload: { event: 'persona' | 'mensaje'; conversationId: string; motivo?: string; contacto?: string; texto?: string }) {
+    if (!a.notify_url || !a.inbox_token_hash) return;
+    try {
+      await assertPublicUrl(a.notify_url, this.config.ALLOW_PRIVATE_MONITORS);
+      const body = JSON.stringify({ ...payload, agent: a.name, client: a.client, at: now() });
+      await fetch(a.notify_url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-connect-signature': createHmac('sha256', a.inbox_token_hash).update(body).digest('hex') },
+        body,
+        signal: AbortSignal.timeout(6_000),
+      });
+    } catch (err) {
+      this.log.warn({ err, agent: a.id }, 'agente: no se pudo avisar a la web de la tienda');
+    }
+  }
+
   // ---------- conversación ----------
   async addMessage(ws: string, conversationId: string, role: 'visitor' | 'agent' | 'system' | 'owner', content: string) {
     const { rows } = await withWorkspace(this.db, ws, async (tx) => {
@@ -320,6 +343,10 @@ export class ShopAgentService {
       await this.addMessage(ws, conversationId, 'agent', a.greeting);
     }
     await this.addMessage(ws, conversationId, 'visitor', input.message);
+    if (a.notify_url && input.conversationId === conversationId) {
+      const st = await withWorkspace(this.db, ws, (tx) => tx.query<{ status: string }>('SELECT status FROM shop_agent_conversations WHERE id = $1', [conversationId]));
+      if (st.rows[0]?.status === 'handoff') this.notifyShop(a, { event: 'mensaje', conversationId: conversationId!, texto: input.message.slice(0, 300) }).catch(() => {});
+    }
 
     const history = await withWorkspace(this.db, ws, (tx) =>
       tx.query<{ role: string; content: string }>('SELECT role, content FROM (SELECT id, role, content FROM shop_agent_messages WHERE conversation_id = $1 ORDER BY id DESC LIMIT 16) t ORDER BY id', [conversationId]),
@@ -405,6 +432,7 @@ export class ShopAgentService {
       await this.push
         .send(ws, { title: `${a.client}: un cliente quiere hablar con una persona`, body: `${s('motivo')}${s('contacto') ? ` · ${s('contacto')}` : ''}`, url: `${base}/#/agente/${a.id}/${ctx.conversationId}`, tag: `handoff-${ctx.conversationId}` }, admins.rows.map((r) => r.user_id))
         .catch(() => {});
+      await this.notifyShop(a, { event: 'persona', conversationId: ctx.conversationId, motivo: s('motivo'), contacto: s('contacto') || undefined });
       return a.handoff_text || 'Avisada la tienda. Dile al cliente que una persona le responderá en este chat o por el contacto que ha dado.';
     }
     return 'Herramienta desconocida';
@@ -422,7 +450,7 @@ export class ShopAgentService {
       return 'Eso lo tiene que aprobar la tienda. Se lo acabo de consultar: la respuesta aparecerá en este chat en cuanto la den.';
     }
     if (ORDER.test(m)) {
-      const order = message.match(/\b(\d{3,12})\b/)?.[1];
+      const order = message.match(/\b([A-Za-z]{1,4}-?\d{1,10}|\d{3,12})\b/)?.[1];
       const email = message.match(/[\w.+-]+@[\w-]+\.[\w.]+/)?.[0];
       if (!ctx.a.order_webhook_url) return 'Para consultar un pedido te pongo con la tienda. Escribe «hablar con una persona» y te atienden aquí.';
       if (!order || !email) return 'Te lo miro. Escríbeme el número de pedido y el email con el que compraste.';
