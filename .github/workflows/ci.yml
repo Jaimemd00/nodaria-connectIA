@@ -74,6 +74,7 @@ jobs:
       PULSO_RDAP: "false"
       OPENAI_BASE_URL: http://127.0.0.1:4300/v1
       SCANNER_IP_LIMIT: "1000"
+      STRIPE_BASE_URL: http://127.0.0.1:4400
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -101,3 +102,5 @@ jobs:
       - run: N8N_API_KEY=$(cat /tmp/n8n_key) node scripts/e2e.mjs
       - name: Pulso, servidores VPS y Agente Connect
         run: node scripts/e2e-pulso.mjs
+      - name: Cobro de mantenimientos (Stripe simulado)
+        run: node scripts/e2e-cobros.mjs

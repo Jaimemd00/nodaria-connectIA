@@ -19,6 +19,7 @@ import secretRoutes from './routes/secrets.js';
 import securityRoutes from './routes/security.js';
 import serverRoutes from './routes/servers.js';
 import pulsoRoutes from './routes/pulso.js';
+import billingRoutes from './routes/billing.js';
 import hostRoutes from './routes/hosts.js';
 import shopAgentRoutes from './routes/shop-agents.js';
 import { ShieldError } from './shield.js';
@@ -64,7 +65,7 @@ export async function buildApp(deps: Deps) {
     return { ok: shield === 'ok' && db === 'ok', shield, db };
   });
 
-  for (const routes of [authRoutes, accountRoutes, opsRoutes, pulsoRoutes, hostRoutes, shopAgentRoutes, metricsRoutes, approvalRoutes, mcpRoutes, portalRoutes, memberRoutes, secretRoutes, serverRoutes, n8nRoutes, securityRoutes, liveRoutes]) {
+  for (const routes of [authRoutes, accountRoutes, opsRoutes, pulsoRoutes, hostRoutes, shopAgentRoutes, billingRoutes, metricsRoutes, approvalRoutes, mcpRoutes, portalRoutes, memberRoutes, secretRoutes, serverRoutes, n8nRoutes, securityRoutes, liveRoutes]) {
     await app.register(async (scope) => routes(scope, deps));
   }
   return app;

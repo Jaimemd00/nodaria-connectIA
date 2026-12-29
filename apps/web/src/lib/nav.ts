@@ -1,4 +1,4 @@
-import { Activity, Bell, Bot, ClipboardCheck, UsersRound, Building2, FileBarChart, Globe, HardDrive, HeartPulse, KeyRound, MessageCircle, Users, LayoutDashboard, Radio, Server, ServerCog, ShieldCheck, UserRound, Workflow, type LucideIcon } from 'lucide-react';
+import { Activity, Bell, Bot, ClipboardCheck, CreditCard, UsersRound, Building2, FileBarChart, Globe, HardDrive, HeartPulse, KeyRound, MessageCircle, Users, LayoutDashboard, Radio, Server, ServerCog, ShieldCheck, UserRound, Workflow, type LucideIcon } from 'lucide-react';
 
 export type NavItem = { key: string; label: string; short: string; icon: LucideIcon };
 export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
@@ -23,6 +23,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     title: 'Clientes',
     items: [
       { key: 'clientes', label: 'Clientes', short: 'Clientes', icon: Users },
+      { key: 'cobros', label: 'Cobros', short: 'Cobros', icon: CreditCard },
       { key: 'instancias', label: 'Conexiones n8n', short: 'n8n', icon: ServerCog },
       { key: 'monitores', label: 'Webs y APIs', short: 'Webs', icon: Globe },
       { key: 'vps', label: 'Servidores VPS', short: 'VPS', icon: HardDrive },
