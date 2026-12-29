@@ -12,6 +12,7 @@ import Approvals from './pages/Approvals';
 import Portal from './pages/Portal';
 import Team from './pages/Team';
 import Clients from './pages/Clients';
+import Billing from './pages/Billing';
 import Reports from './pages/Reports';
 import Monitors from './pages/Monitors';
 import Signals from './pages/Signals';
@@ -153,6 +154,7 @@ function Shell() {
         {section === 'avisos' && <Alerts />}
         {section === 'aprobaciones' && <Approvals />}
         {section === 'clientes' && <Clients />}
+        {section === 'cobros' && <Billing />}
         {section === 'informes' && <Reports />}
         {section === 'monitores' && <Monitors />}
         {section === 'pulso' && (!a || a === 'arreglos' || a === 'contactos') && <Pulso tab={a ?? ''} key={a ?? ''} />}

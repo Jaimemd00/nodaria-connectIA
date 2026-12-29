@@ -1,5 +1,6 @@
 import { buildApp } from './app.js';
 import { SessionVerifier } from './auth.js';
+import { BillingService } from './billing/service.js';
 import { loadConfig } from './config.js';
 import { createPool, migrate } from './db.js';
 import { EventBus, now } from './events.js';
@@ -40,7 +41,9 @@ const pulso = new PulsoEngine(db, shield, bus, alerts, config, log);
 const oncall = new OnCallAgent(db, shield, bus, actions, config, log);
 const agents = new ShopAgentService(db, shield, bus, actions, push, config, log);
 
-const app = await buildApp({ config, db, shield, verifier, bus, gateway, n8nAccess, n8nSync, push, notifier, alerts, monitors, actions, pulso, agents });
+const billing = new BillingService(db, shield, push, config, log);
+
+const app = await buildApp({ config, db, shield, verifier, bus, gateway, n8nAccess, n8nSync, push, notifier, alerts, monitors, actions, pulso, agents, billing });
 
 // Salud de servidores MCP (sin secretos: solo comprueba que el endpoint responde).
 const mcpHealth = setInterval(async () => {

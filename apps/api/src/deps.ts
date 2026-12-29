@@ -1,4 +1,5 @@
 import type { SessionVerifier } from './auth.js';
+import type { BillingService } from './billing/service.js';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
 import type { EventBus } from './events.js';
@@ -30,4 +31,5 @@ export interface Deps {
   actions: ActionService;
   pulso: PulsoEngine;
   agents: ShopAgentService;
+  billing: BillingService;
 }

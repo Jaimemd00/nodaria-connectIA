@@ -36,6 +36,10 @@ const Env = z.object({
   SCANNER_DAILY_LIMIT: z.coerce.number().int().min(1).default(200),
   SCANNER_IP_LIMIT: z.coerce.number().int().min(1).default(5),
 
+  // ---------- cobros (las claves STRIPE_SECRET_KEY y STRIPE_WEBHOOK_SECRET van en Secretos) ----------
+  /** Solo se cambia en las pruebas automáticas. */
+  STRIPE_BASE_URL: z.url().default('https://api.stripe.com'),
+
   // ---------- proveedores de IA (las claves van en Secretos, cifradas en Shield) ----------
   ANTHROPIC_BASE_URL: z.url().default('https://api.anthropic.com'),
   OPENAI_BASE_URL: z.url().default('https://api.openai.com/v1'),

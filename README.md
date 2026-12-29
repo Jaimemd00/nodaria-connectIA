@@ -41,6 +41,7 @@ Cada cliente mantiene su propio n8n en su servidor: sus datos y credenciales no 
 - **Webs y APIs:** comprobación cada minuto, disponibilidad a 24 h y 30 días, tiempo de respuesta, días de certificado SSL y texto que debe aparecer. Confirma con un segundo intento antes de dar algo por caído.
 - **Señales:** URL con token por fuente para que **cualquier plataforma** (n8n, WooCommerce, PrestaShop, Shopify, Stripe, cron…) avise de lo que pasa: pedidos, leads, copias. Solo se guarda el evento, un número y una etiqueta.
 - **Informes mensuales** por cliente, listos para PDF: tareas realizadas, horas ahorradas y su valor, comparación con la cuota, coste de IA, disponibilidad de webs, incidencias y actividad del negocio.
+- **Cobros:** cada tienda paga su mantenimiento desde su panel, con Stripe, y el dinero llega a la cuenta de la empresa. Guía en [docs/COBROS.md](docs/COBROS.md).
 - **Portal del cliente:** enlace privado y revocable, sin cuenta, con el estado en vivo de sus servicios y su informe.
 
 **Control**
@@ -130,10 +131,11 @@ N8N_API_KEY=$(cat /tmp/n8n_key) node scripts/e2e.mjs
 ```bash
 cd services/shield && python -m pytest -q        # 21 tests: cifrado, permisos, políticas, auditoría, TOTP
 pnpm --filter @nodaria/connect-shared test       # 19 tests: lectura de n8n, métricas y nota Pulso
-pnpm --filter @nodaria/connect-api test          # 25 tests: comprobaciones de Pulso, catálogo del agente, guardia
+pnpm --filter @nodaria/connect-api test          # 32 tests: comprobaciones de Pulso, catálogo del agente, guardia y cobros
 pnpm typecheck && pnpm build
 node scripts/e2e.mjs                             # ~50 comprobaciones contra un n8n real (F2–F6)
 node scripts/e2e-pulso.mjs                       # 67 comprobaciones: Pulso, VPS, escáner, sello y Agente Connect
+node scripts/e2e-cobros.mjs                      # 34 comprobaciones de cobros con un Stripe simulado
 ```
 
 ## Desplegar

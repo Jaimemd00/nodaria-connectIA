@@ -19,6 +19,9 @@
   "pnpm": {
     "onlyBuiltDependencies": [
       "esbuild"
-    ]
+    ],
+    "overrides": {
+      "domutils@<4.1.0": "^4.1.0"
+    }
   }
 }
